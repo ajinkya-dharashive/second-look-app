@@ -52,6 +52,7 @@ Car owners and drivers who want to understand a warning light's cause and urgenc
 | FR19 | Support multiple vehicles — add, edit, delete, and switch the active one | Should | Done; verified in Chrome |
 | FR20 | Connect over WiFi as an alternative transport to BLE | Should | Built and in the Oct 29 Android build (the library linked); tested against a fake socket only, needs a WiFi adapter |
 | FR21 | Dark mode: follow the phone, or choose Light or Dark in Settings | Should | Done; verified in Chrome and on the phone (Dark choice). The "System" setting follows the phone from the Oct 29 build on |
+| FR22 | Diagnostic log and shareable report: record every adapter exchange and scan step, and share one text report (settings, recent scans, log) from Settings or the scan-error page | Should | Built; 308 tests pass. Needs a new build to reach the phone |
 
 ## DTC database and explanations
 
@@ -119,7 +120,7 @@ Three additions beyond the first Phase 1 build, aimed at making the app flexible
 
 | Area | State |
 | --- | --- |
-| Parser, simulator, DTC database, scan flow, history, library, settings | Done; 296 automated tests and the type-check pass |
+| Parser, simulator, DTC database, scan flow, history, library, settings | Done; 308 automated tests and the type-check pass |
 | Multiple vehicles and dark mode | Done; verified in Chrome (add, switch, history filter, renewals across vehicles, theme switch) |
 | App icon, splash screen, favicon | Done from the Second Look logo; Done from the Second Look logo; confirmed in the Oct 29 build (launcher name and icon, in-app logo) |
 | WiFi transport | Written and unit-tested against a fake adapter socket; in the Oct 29 build and the WiFi screen opens on the phone; never run against a real adapter |

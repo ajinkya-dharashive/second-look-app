@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { clearLog, getLog } from '../log/logger';
 import { Garage } from '../storage/garage';
 import { initials, Profile } from '../storage/profileStore';
 import { vehicleLabel } from '../storage/vehicleStore';
@@ -12,6 +14,7 @@ interface Props {
   onOpenProfile: () => void;
   onOpenVehicles: () => void;
   onOpenLibrary: () => void;
+  onShareReport: () => void;
 }
 
 const MODES: { key: ThemeMode; label: string }[] = [
@@ -21,10 +24,12 @@ const MODES: { key: ThemeMode; label: string }[] = [
 ];
 
 /** Menu of settings pages. Each row opens its own page, like the Code library. */
-export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, onOpenVehicles, onOpenLibrary }: Props) {
+export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, onOpenVehicles, onOpenLibrary, onShareReport }: Props) {
   const styles = useStyles();
   const { mode, setMode } = useTheme();
   const count = garage.vehicles.length;
+  const [, refresh] = useState(0);
+  const lines = getLog().length;
 
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
@@ -62,6 +67,25 @@ export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, on
                 <Text style={[styles.chipText, mode === m.key && styles.chipTextOn]}>{m.label}</Text>
               </Pressable>
             ))}
+          </View>
+        </View>
+
+        <View style={styles.appearance}>
+          <Text style={styles.rowTitle}>Diagnostics</Text>
+          <Text style={styles.rowSub}>
+            {lines} log lines of Bluetooth/WiFi traffic and scan steps. The report has no name, email, chassis or engine number.
+          </Text>
+          <View style={styles.chips}>
+            <Pressable onPress={onShareReport} accessibilityRole="button" style={[styles.chip, styles.chipOn]}>
+              <Text style={[styles.chipText, styles.chipTextOn]}>Share report</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => clearLog().then(() => refresh((n) => n + 1))}
+              accessibilityRole="button"
+              style={styles.chip}
+            >
+              <Text style={styles.chipText}>Clear log</Text>
+            </Pressable>
           </View>
         </View>
 

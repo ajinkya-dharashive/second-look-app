@@ -1,5 +1,6 @@
 import { ObdTransport, TransportError } from '../ble/transport';
 import { DtcEntry, lookupDtc } from '../dtc/dtcDatabase';
+import { log } from '../log/logger';
 import { parseCoolantTemp, parseDtcs, parseRpm, parseSpeed } from './obdParser';
 
 export interface LiveData {
@@ -36,7 +37,10 @@ async function initAdapter(t: ObdTransport): Promise<boolean> {
   for (const cmd of INIT_COMMANDS) {
     const reply = await t.send(cmd);
     // ATZ answers with the adapter banner, not OK.
-    if (cmd !== 'ATZ' && !reply.toUpperCase().includes('OK')) return false;
+    if (cmd !== 'ATZ' && !reply.toUpperCase().includes('OK')) {
+      log('scan', `init: ${cmd} did not answer OK`);
+      return false;
+    }
   }
   return true;
 }
@@ -54,10 +58,12 @@ export async function runScan(
   onStatus: (status: string) => void = () => {},
 ): Promise<ScanResult> {
   try {
+    log('scan', 'scan started');
     onStatus('Connecting');
     try {
       await t.connect();
     } catch (e) {
+      log('scan', `connect error: ${(e as Error).name}: ${(e as Error).message}`);
       if (e instanceof Error && e.name === 'BlePermissionError') {
         throw new ScanError('permission', 'Bluetooth permission denied');
       }
@@ -71,6 +77,7 @@ export async function runScan(
 
     // An empty Mode 03 reply is "no codes", not an error.
     const codes = parseDtcs(await t.send('03')).map(lookupDtc);
+    log('scan', `codes: ${codes.length === 0 ? 'none' : codes.map((c) => c.code).join(' ')}`);
 
     let live: LiveData = { rpm: null, coolantC: null, speedKmh: null };
     try {
@@ -78,13 +85,16 @@ export async function runScan(
     } catch (e) {
       if (e instanceof TransportError) throw e;
     }
+    log('scan', `live: rpm ${live.rpm}, coolant ${live.coolantC}, speed ${live.speedKmh}`);
 
     return { timestamp: Date.now(), codes, live };
   } catch (e) {
+    log('scan', `scan failed: ${(e as Error).name}: ${(e as Error).message}`);
     if (e instanceof ScanError) throw e;
     if (e instanceof TransportError) throw new ScanError('lost', e.message);
     throw e;
   } finally {
+    log('scan', 'scan ended, disconnecting');
     await t.disconnect().catch(() => {});
   }
 }
@@ -92,10 +102,12 @@ export async function runScan(
 /** Mode 04. Needs its own connection, since runScan disconnects when done. */
 export async function clearCodes(t: ObdTransport): Promise<void> {
   try {
+    log('scan', 'clear codes started');
     await t.connect();
     await initAdapter(t);
-    await t.send('04');
+    log('scan', `clear codes reply: ${await t.send('04')}`);
   } catch (e) {
+    log('scan', `clear codes failed: ${(e as Error).name}: ${(e as Error).message}`);
     if (e instanceof TransportError) throw new ScanError('lost', e.message);
     throw new ScanError('connect', 'Device not found');
   } finally {

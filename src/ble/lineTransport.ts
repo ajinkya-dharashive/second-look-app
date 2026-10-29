@@ -1,3 +1,4 @@
+import { log, visible } from '../log/logger';
 import { ObdTransport, TransportError } from './transport';
 
 /**
@@ -28,8 +29,10 @@ export abstract class LineTransport implements ObdTransport {
 
   protected onData(chunk: string) {
     this.buffer += chunk;
+    if (!this.pending) log('obd', `RX (no command waiting) ${visible(chunk)}`);
     if (this.buffer.includes('>') && this.pending) {
       const reply = this.buffer.replace(/>/g, '').trim();
+      log('obd', `RX ${visible(this.buffer)}`);
       this.buffer = '';
       const p = this.pending;
       this.pending = null;
@@ -39,6 +42,7 @@ export abstract class LineTransport implements ObdTransport {
   }
 
   protected fail(e: Error) {
+    log('obd', `link error: ${e.message}${this.pending ? '' : ' (no command waiting)'}`);
     if (!this.pending) return;
     const p = this.pending;
     this.pending = null;
@@ -53,9 +57,12 @@ export abstract class LineTransport implements ObdTransport {
         this.buffer = '';
         const timer = setTimeout(() => {
           this.pending = null;
+          // What arrived before the timeout (if anything) is the best clue to why the adapter went quiet.
+          log('obd', `TIMEOUT after ${timeoutMs}ms waiting for ${command}; partial reply: "${visible(this.buffer)}"`);
           reject(new TransportError(`timeout waiting for reply to ${command}`));
         }, timeoutMs);
         this.pending = { resolve, reject, timer };
+        log('obd', `TX ${command}`);
         this.writeRaw(`${command}\r`).catch((e: Error) => this.fail(e instanceof TransportError ? e : new TransportError(e.message)));
       });
 

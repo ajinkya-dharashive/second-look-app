@@ -1,5 +1,6 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import { BleError, BleManager, Characteristic, Device, Subscription } from 'react-native-ble-plx';
+import { log } from '../log/logger';
 import { LineTransport } from './lineTransport';
 import { TransportError } from './transport';
 
@@ -47,15 +48,18 @@ export function scanForAdapters(
     stopped = true;
     m.stopDeviceScan();
     clearTimeout(timer);
+    log('ble', `scan finished: ${seen.size} named devices`);
     onDone();
   };
   const timer = setTimeout(stop, timeoutMs);
+  log('ble', 'scan for adapters started');
 
   ensurePermissions()
     .then(() => {
       if (stopped) return;
       m.startDeviceScan(null, { allowDuplicates: false }, (err, device) => {
         if (err) {
+          log('ble', `scan error: ${err.message}`);
           stopped = true;
           clearTimeout(timer);
           m.stopDeviceScan();
@@ -66,10 +70,12 @@ export function scanForAdapters(
         const name = device.name ?? device.localName;
         if (!name) return; // unnamed devices are noise for this use
         seen.add(device.id);
+        log('ble', `found "${name}" ${device.id} rssi ${device.rssi}`);
         onFound({ id: device.id, name, rssi: device.rssi });
       });
     })
     .catch((e) => {
+      log('ble', `scan could not start: ${e.message}`);
       stopped = true;
       clearTimeout(timer);
       onDone(e);
@@ -104,26 +110,47 @@ export class BleTransport extends LineTransport {
   }
 
   async connect(): Promise<void> {
-    await ensurePermissions();
+    log('ble', `connecting to ${this.deviceId}`);
+    try {
+      await ensurePermissions();
+    } catch (e) {
+      log('ble', `permission denied: ${(e as Error).message}`);
+      throw e;
+    }
     const m = ble();
     let device: Device;
     try {
       device = await m.connectToDevice(this.deviceId, { timeout: 10000 });
+      log('ble', 'connected; discovering services');
       await device.discoverAllServicesAndCharacteristics();
     } catch (e) {
+      log('ble', `connect failed: ${(e as Error).message}`);
       throw new TransportError(`connect failed: ${(e as Error).message}`);
     }
     this.device = device;
 
-    const { write, notify } = await this.pickCharacteristics(device);
+    let picked: { write: Characteristic; notify: Characteristic };
+    try {
+      picked = await this.pickCharacteristics(device);
+    } catch (e) {
+      log('ble', `${(e as Error).message}`);
+      throw e;
+    }
+    const { write, notify } = picked;
     this.writeChar = write;
+    log(
+      'ble',
+      `using write ${short(write.serviceUUID)}/${short(write.uuid)} (${write.isWritableWithoutResponse ? 'no response' : 'with response'}), ` +
+        `notify ${short(notify.serviceUUID)}/${short(notify.uuid)}`,
+    );
 
     this.monitor = notify.monitor((err: BleError | null, c: Characteristic | null) => {
       if (err) return this.fail(new TransportError(err.message));
       if (c?.value) this.onData(b64decode(c.value));
     });
 
-    this.disconnectSub = device.onDisconnected(() => {
+    this.disconnectSub = device.onDisconnected((err) => {
+      log('ble', `device disconnected${err ? `: ${err.message}` : ''}`);
       this.fail(new TransportError('connection lost'));
       this.emit(false);
     });
@@ -138,6 +165,17 @@ export class BleTransport extends LineTransport {
     for (const s of services) {
       if (SKIP_SERVICES.includes(short(s.uuid))) continue;
       const chars = await s.characteristics();
+      // The adapter's real UUIDs, in case auto-detection picks wrong and they have to be set by hand.
+      for (const c of chars) {
+        const props = [
+          c.isReadable && 'read',
+          c.isWritableWithResponse && 'write',
+          c.isWritableWithoutResponse && 'writeNoResp',
+          c.isNotifiable && 'notify',
+          c.isIndicatable && 'indicate',
+        ].filter(Boolean);
+        log('ble', `service ${short(s.uuid)} char ${short(c.uuid)} [${props.join(',')}]`);
+      }
 
       // Best case: one characteristic does both (FFF1 / FFE1 style).
       const both = chars.find((c) => (c.isWritableWithResponse || c.isWritableWithoutResponse) && (c.isNotifiable || c.isIndicatable));

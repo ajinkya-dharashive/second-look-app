@@ -1,3 +1,4 @@
+import { log } from '../log/logger';
 import { LineTransport } from './lineTransport';
 import { TransportError } from './transport';
 import { DEFAULT_WIFI_HOST, DEFAULT_WIFI_PORT } from './wifiAddress';
@@ -36,9 +37,11 @@ export class WifiTransport extends LineTransport {
   connect(): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       let settled = false;
+      log('wifi', `connecting to ${this.host}:${this.port}`);
       const timer = setTimeout(() => {
         if (settled) return;
         settled = true;
+        log('wifi', `connect timed out after ${this.connectTimeoutMs}ms`);
         this.socket?.destroy();
         this.socket = null;
         reject(new TransportError('connect failed: timed out'));
@@ -49,6 +52,7 @@ export class WifiTransport extends LineTransport {
         settled = true;
         clearTimeout(timer);
         if (err) {
+          log('wifi', `connect failed: ${err.message}`);
           this.socket?.destroy();
           this.socket = null;
           reject(new TransportError(`connect failed: ${err.message}`));
@@ -60,6 +64,7 @@ export class WifiTransport extends LineTransport {
       let socket: TcpLike;
       try {
         socket = this.connectFn(this.host, this.port, () => {
+          log('wifi', 'connected');
           this.emit(true);
           settle();
         });
@@ -76,6 +81,7 @@ export class WifiTransport extends LineTransport {
       socket.on('close', () => {
         settle(new Error('closed'));
         if (this.socket) {
+          log('wifi', 'socket closed by the adapter');
           this.socket = null;
           this.fail(new TransportError('connection lost'));
           this.emit(false);

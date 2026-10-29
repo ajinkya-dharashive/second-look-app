@@ -10,9 +10,11 @@ interface Props {
   onScanAgain: () => void;
   /** Omitted for older runs: clearing codes acts on the car, so it's only offered for the latest scan. */
   onClear?: () => void;
+  /** Shown on the error page, so a failed scan can be sent along with its log. */
+  onShareReport?: () => void;
 }
 
-export function ResultsScreen({ result, error, onScanAgain, onClear }: Props) {
+export function ResultsScreen({ result, error, onScanAgain, onClear, onShareReport }: Props) {
   const styles = useStyles();
   const { urgency: urgencyStyle } = useTheme();
   if (error) {
@@ -26,6 +28,11 @@ export function ResultsScreen({ result, error, onScanAgain, onClear }: Props) {
         <Pressable style={styles.outlined} onPress={onScanAgain} accessibilityRole="button">
           <Text style={styles.outlinedText}>Try again</Text>
         </Pressable>
+        {onShareReport && (
+          <Pressable style={styles.outlined} onPress={onShareReport} accessibilityRole="button">
+            <Text style={styles.outlinedText}>Share report</Text>
+          </Pressable>
+        )}
       </Page>
     );
   }

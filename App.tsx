@@ -17,6 +17,10 @@ import { SimScenario, SimulatedTransport } from './src/ble/simulatedTransport';
 import { ConnMode, ObdTransport } from './src/ble/transport';
 import { DEFAULT_WIFI_HOST, DEFAULT_WIFI_PORT, parseWifiAddress } from './src/ble/wifiAddress';
 import { WIFI_SUPPORTED, WifiTransport } from './src/ble/wifiTransport';
+import appJson from './app.json';
+import { getLog, log, startLogging } from './src/log/logger';
+import { buildReport } from './src/log/report';
+import { deviceSummary, shareReport } from './src/log/share';
 import { clearCodes, runScan, ScanError, ScanResult } from './src/obd/scanner';
 import {
   activeVehicle,
@@ -114,6 +118,7 @@ function AppContent() {
   const latest = latestScan(history, activeRef);
 
   useEffect(() => {
+    startLogging().then(() => log('app', `---- launched: v${appJson.expo.version}, ${deviceSummary()} ----`));
     loadHistory().then((h) => {
       historyRef.current = h;
       setHistory(h);
@@ -224,7 +229,26 @@ function AppContent() {
     );
   }
 
+  /** Opens the share sheet with the settings, recent scans and event log in one text report. */
+  async function shareDiagnostics() {
+    const adapter = adapters.find((a) => a.id === selectedAdapter);
+    const text = buildReport({
+      appVersion: appJson.expo.version,
+      device: deviceSummary(),
+      generatedAt: Date.now(),
+      mode,
+      target: mode === 'bluetooth' ? (adapter ? `${adapter.name} ${adapter.id}` : selectedAdapter) : mode === 'wifi' ? wifiAddress : null,
+      vehicle: active ? vehicleLabel(active) : null,
+      scans: historyRef.current,
+      log: getLog(),
+    });
+    const result = await shareReport(text);
+    if (result === 'copied') Alert.alert('Report copied', 'The report is on your clipboard.');
+    else if (result === 'failed') Alert.alert("Couldn't share the report", 'Try again.');
+  }
+
   async function start(transport: ObdTransport = makeTransport()) {
+    log('app', `scan requested: mode ${mode}${mode === 'wifi' ? ` ${wifiAddress}` : mode === 'bluetooth' ? ` ${selectedAdapter ?? 'no adapter chosen'}` : ` (${scenario})`}`);
     setScanning(true);
     try {
       const scan: ScanResult = {
@@ -238,6 +262,7 @@ function AppContent() {
       saveHistory(next).catch(() => {});
       openDetail(scan, null, 'scan');
     } catch (e) {
+      log('app', `scan error shown to user: ${e instanceof ScanError ? e.kind : `unexpected ${(e as Error)?.message}`}`);
       openDetail(null, e instanceof ScanError ? ERROR_TEXT[e.kind] : 'Something went wrong. Try again.', 'scan');
     } finally {
       setScanning(false);
@@ -329,6 +354,7 @@ function AppContent() {
             error={detailError}
             onScanAgain={() => setScreen('scan')}
             onClear={detail && detail === latest ? clear : undefined}
+            onShareReport={shareDiagnostics}
           />
         )}
         {screen === 'library' && <LibraryScreen />}
@@ -340,6 +366,7 @@ function AppContent() {
             onOpenProfile={() => openPage('profile', 'settings')}
             onOpenVehicles={() => openPage('vehicles', 'settings')}
             onOpenLibrary={() => openPage('library', 'settings')}
+            onShareReport={shareDiagnostics}
           />
         )}
         {screen === 'profile' && (

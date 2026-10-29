@@ -170,6 +170,7 @@ All local, in AsyncStorage. Nothing leaves the device and there is no account.
 | Key | Holds |
 | --- | --- |
 | `obd.history` | Scan history, newest first, capped at 100 |
+| `obd.log` | Diagnostic event log, last 1,500 lines |
 | `obd.vehicles` | The list of vehicles. Each has an id, nickname, year, make, model, chassis number, engine number, PUC expiry and insurance expiry (dates stored as YYYY-MM-DD) |
 | `obd.activeVehicle` | The id of the active vehicle |
 | `obd.profile` | Name, email |
@@ -286,6 +287,13 @@ A menu with three rows: Profile (name and initials), Vehicles (the active vehicl
 - State lives in a `Garage` (`{ vehicles, activeId }`) handled by pure functions in `src/storage/garage.ts` (`upsertVehicle`, `removeVehicle`, `setActive`, `activeVehicle`, `allDueItems`), all unit-tested.
 - Scans are saved with the active vehicle's label and id. `latestScan` picks the newest scan for a vehicle, which feeds the Home health card, live data and Clear codes (Clear is still offered only on that latest scan).
 - Deleting a vehicle removes its record and reminders; its past scans stay in History under the label they were saved with.
+
+## Logging and diagnostic report (PRD FR22)
+
+- `src/log/logger.ts` keeps a ring buffer of the last 1,500 events (`log(category, message)`, categories app, ble, wifi, obd, scan). It is saved to AsyncStorage under `obd.log` (debounced, 1.5 s) once `startLogging()` runs at launch, which also reloads earlier sessions so a crash leaves a trail. Messages are mirrored to `console.log`, so a tethered phone can be followed with `adb logcat`.
+- What is logged: every command sent and reply received (control characters made visible), the partial reply on a timeout, BLE scan results, every service and characteristic with its properties, the pair chosen for write and notify, connection drops, WiFi connect, close and error events, and the scan steps with the final codes and live values.
+- `src/log/report.ts` builds the plain-text report: app version, phone and OS, connection mode and adapter or address, active vehicle name, the last 5 scans, then the log. The profile, chassis and engine numbers are left out. The log part is trimmed, oldest lines first, to stay under 120,000 characters, since the Android share sheet fails on very large text.
+- `src/log/share.ts` sends it to the share sheet (Copy, Drive, email, chat); in a browser it is copied to the clipboard instead. Entry points: Settings › Diagnostics (Share report, Clear log) and the error page after a failed scan.
 
 ## Extension points for Phase 2
 
