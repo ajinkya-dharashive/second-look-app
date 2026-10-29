@@ -1,0 +1,57 @@
+{
+  "expo": {
+    "name": "Second Look",
+    "slug": "obd2-scanner-rn",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "imageWidth": 200,
+      "backgroundColor": "#f2f0e8"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.xenio.secondlook"
+    },
+    "android": {
+      "package": "com.xenio.secondlook",
+      "permissions": [
+        "android.permission.BLUETOOTH",
+        "android.permission.BLUETOOTH_ADMIN",
+        "android.permission.BLUETOOTH_SCAN",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#d7ff45",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-font",
+      "expo-notifications",
+      [
+        "react-native-ble-plx",
+        {
+          "isBackgroundEnabled": false,
+          "bluetoothAlwaysPermission": "Allow $(PRODUCT_NAME) to connect to your OBD2 adapter"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "310954e0-1f1d-4957-8844-fed8f6c548cb"
+      }
+    },
+    "owner": "darkflake"
+  }
+}

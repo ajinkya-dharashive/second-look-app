@@ -1,0 +1,394 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { DMMono_500Medium } from '@expo-google-fonts/dm-mono';
+import { Manrope_500Medium, Manrope_700Bold } from '@expo-google-fonts/manrope';
+import { useFonts } from 'expo-font';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, BackHandler, Platform, StatusBar as RNStatusBar, StyleSheet, View } from 'react-native';
+import {
+  AdapterInfo,
+  ADAPTERS_SUPPORTED,
+  BleTransport,
+  BlePermissionError,
+  looksLikeObd,
+  scanForAdapters,
+} from './src/ble/bleTransport';
+import { SimScenario, SimulatedTransport } from './src/ble/simulatedTransport';
+import { ConnMode, ObdTransport } from './src/ble/transport';
+import { DEFAULT_WIFI_HOST, DEFAULT_WIFI_PORT, parseWifiAddress } from './src/ble/wifiAddress';
+import { WIFI_SUPPORTED, WifiTransport } from './src/ble/wifiTransport';
+import { clearCodes, runScan, ScanError, ScanResult } from './src/obd/scanner';
+import {
+  activeVehicle,
+  allDueItems,
+  EMPTY_GARAGE,
+  Garage,
+  loadGarage,
+  removeVehicle,
+  saveGarage,
+  setActive,
+  upsertVehicle,
+} from './src/storage/garage';
+import { claimUnassigned, latestScan, loadHistory, saveHistory, withScan } from './src/storage/scanStore';
+import { newVehicle, Vehicle, vehicleLabel } from './src/storage/vehicleStore';
+import { BottomNav, Tab } from './src/ui/BottomNav';
+import { Header } from './src/ui/Header';
+import { HistoryScreen } from './src/ui/HistoryScreen';
+import { ResultsScreen } from './src/ui/ResultsScreen';
+import { ScanScreen } from './src/ui/ScanScreen';
+import { ThemeProvider, useTheme } from './src/ui/theme';
+import { LibraryScreen } from './src/ui/LibraryScreen';
+import { ProfileScreen } from './src/ui/ProfileScreen';
+import { SettingsScreen } from './src/ui/SettingsScreen';
+import { VehiclePicker } from './src/ui/VehiclePicker';
+import { VehicleScreen } from './src/ui/VehicleScreen';
+import { VehiclesScreen } from './src/ui/VehiclesScreen';
+import { EMPTY_PROFILE, firstName, loadProfile, Profile, saveProfile } from './src/storage/profileStore';
+import { syncExpiryReminders } from './src/reminders/notifications';
+
+// The three tabs, plus pages opened from them. Back from a page returns to the tab it was opened from.
+type Page = 'detail' | 'library' | 'profile' | 'vehicles' | 'vehicle';
+type Screen = Tab | Page;
+
+const WIFI_KEY = 'obd.wifiAddress';
+const DEFAULT_WIFI = `${DEFAULT_WIFI_HOST}:${DEFAULT_WIFI_PORT}`;
+
+const ERROR_TEXT: Record<string, string> = {
+  connect: "Device not found. Make sure it's plugged in and powered.",
+  init: "The adapter didn't respond. Unplug it, plug it back in, and try again.",
+  lost: 'Connection lost. Check the adapter and rescan.',
+  permission: 'Bluetooth permission is needed to find your adapter. Allow it in Settings, then try again.',
+};
+
+function confirm(title: string, message: string, confirmLabel: string, onConfirm: () => void) {
+  if (Platform.OS === 'web') {
+    if (window.confirm(`${title} ${message}`)) onConfirm();
+  } else {
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: confirmLabel, style: 'destructive', onPress: onConfirm },
+    ]);
+  }
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AppContent />
+    </ThemeProvider>
+  );
+}
+
+function AppContent() {
+  const { colors, scheme } = useTheme();
+  const [fontsLoaded] = useFonts({ Manrope_500Medium, Manrope_700Bold, DMMono_500Medium });
+  const [screen, setScreen] = useState<Screen>('scan');
+  const [scanning, setScanning] = useState(false);
+  const [status, setStatus] = useState('');
+  const [scenario, setScenario] = useState<SimScenario>('twoCodes');
+
+  const [history, setHistory] = useState<ScanResult[]>([]);
+  const historyRef = useRef<ScanResult[]>([]);
+  const [detail, setDetail] = useState<ScanResult | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  // Which tab a detail/library page was opened from; Back returns there.
+  const [backTo, setBackTo] = useState<Tab>('scan');
+
+  const [mode, setMode] = useState<ConnMode>(ADAPTERS_SUPPORTED ? 'bluetooth' : 'simulator');
+  const [adapters, setAdapters] = useState<AdapterInfo[]>([]);
+  const [findingAdapters, setFindingAdapters] = useState(false);
+  const [adapterError, setAdapterError] = useState<string | null>(null);
+  const [selectedAdapter, setSelectedAdapter] = useState<string | null>(null);
+  const [wifiAddress, setWifiAddress] = useState(DEFAULT_WIFI);
+  const wifi = parseWifiAddress(wifiAddress);
+
+  const [garage, setGarage] = useState<Garage>(EMPTY_GARAGE);
+  // The vehicle on the edit page (a copy of a saved one, or a blank new one), and whether Back returns to the list.
+  const [editing, setEditing] = useState<Vehicle | null>(null);
+  const [editedViaList, setEditedViaList] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [profile, setProfile] = useState<Profile>(EMPTY_PROFILE);
+
+  const active = activeVehicle(garage);
+  const activeRef = active ? { id: active.id, label: vehicleLabel(active) } : null;
+  const latest = latestScan(history, activeRef);
+
+  useEffect(() => {
+    loadHistory().then((h) => {
+      historyRef.current = h;
+      setHistory(h);
+    });
+    loadGarage().then((g) => {
+      setGarage(g);
+      // Re-sync on every launch so reminders survive reinstalls of the schedule; never prompts here.
+      syncExpiryReminders(g.vehicles, { askPermission: false });
+    });
+    loadProfile().then(setProfile);
+    AsyncStorage.getItem(WIFI_KEY)
+      .then((v) => v && setWifiAddress(v))
+      .catch(() => {});
+  }, []);
+
+  function changeWifiAddress(text: string) {
+    setWifiAddress(text);
+    AsyncStorage.setItem(WIFI_KEY, text).catch(() => {});
+  }
+
+  const makeTransport = (): ObdTransport => {
+    if (mode === 'bluetooth' && selectedAdapter) return new BleTransport(selectedAdapter);
+    if (mode === 'wifi' && wifi) return new WifiTransport(wifi.host, wifi.port);
+    return new SimulatedTransport(scenario);
+  };
+
+  function openDetail(scan: ScanResult | null, error: string | null, from: Tab) {
+    setDetail(scan);
+    setDetailError(error);
+    setBackTo(from);
+    setScreen('detail');
+  }
+
+  function openPage(page: Exclude<Page, 'detail'>, from: Tab) {
+    setBackTo(from);
+    setScreen(page);
+  }
+
+  function openVehicleForm(v: Vehicle, from: Tab, viaList: boolean) {
+    setEditing(v);
+    setEditedViaList(viaList);
+    openPage('vehicle', from);
+  }
+
+  const isPage = screen !== 'scan' && screen !== 'history' && screen !== 'settings';
+  const parent = (): Screen => (screen === 'vehicle' && editedViaList ? 'vehicles' : isPage ? backTo : 'scan');
+
+  function goBack() {
+    setScreen(parent());
+  }
+
+  function onVehiclePress() {
+    if (garage.vehicles.length === 0) openVehicleForm(newVehicle(), 'scan', false);
+    else if (garage.vehicles.length === 1) openVehicleForm(garage.vehicles[0], 'scan', false);
+    else setPickerOpen(true);
+  }
+
+  function commitGarage(next: Garage) {
+    setGarage(next);
+    saveGarage(next).catch(() => {});
+  }
+
+  async function saveVehicleForm(v: Vehicle) {
+    const first = garage.vehicles.length === 0;
+    commitGarage(upsertVehicle(garage, v));
+    setEditing(v);
+    if (first) {
+      // Scans taken before any vehicle was added now belong to it, so Home keeps showing them.
+      const claimed = claimUnassigned(historyRef.current, { id: v.id, label: vehicleLabel(v) });
+      historyRef.current = claimed;
+      setHistory(claimed);
+      saveHistory(claimed).catch(() => {});
+    }
+    return syncExpiryReminders(upsertVehicle(garage, v).vehicles, { askPermission: true });
+  }
+
+  function deleteVehicle(v: Vehicle) {
+    confirm('Delete this vehicle?', 'Its saved details and renewal reminders are removed. Past scans stay in History.', 'Delete', () => {
+      const next = removeVehicle(garage, v.id);
+      commitGarage(next);
+      syncExpiryReminders(next.vehicles, { askPermission: false });
+      setScreen(editedViaList ? 'vehicles' : backTo);
+    });
+  }
+
+  function findAdapters() {
+    setAdapters([]);
+    setAdapterError(null);
+    setSelectedAdapter(null);
+    setFindingAdapters(true);
+    scanForAdapters(
+      (a) =>
+        setAdapters((prev) => {
+          const next = [...prev, a];
+          // Likely OBD adapters first, then strongest signal.
+          return next.sort((x, y) => Number(looksLikeObd(y.name)) - Number(looksLikeObd(x.name)) || (y.rssi ?? -999) - (x.rssi ?? -999));
+        }),
+      (err) => {
+        setFindingAdapters(false);
+        if (err) {
+          setAdapterError(
+            err instanceof BlePermissionError
+              ? ERROR_TEXT.permission
+              : 'Bluetooth scan failed. Make sure Bluetooth is turned on.',
+          );
+        }
+      },
+    );
+  }
+
+  async function start(transport: ObdTransport = makeTransport()) {
+    setScanning(true);
+    try {
+      const scan: ScanResult = {
+        ...(await runScan(transport, setStatus)),
+        vehicle: active ? vehicleLabel(active) : null,
+        vehicleId: active?.id,
+      };
+      const next = withScan(historyRef.current, scan);
+      historyRef.current = next;
+      setHistory(next);
+      saveHistory(next).catch(() => {});
+      openDetail(scan, null, 'scan');
+    } catch (e) {
+      openDetail(null, e instanceof ScanError ? ERROR_TEXT[e.kind] : 'Something went wrong. Try again.', 'scan');
+    } finally {
+      setScanning(false);
+    }
+  }
+
+  async function clear() {
+    const go = async () => {
+      try {
+        // Same transport for the rescan, so the simulated car stays cleared.
+        const t = makeTransport();
+        await clearCodes(t);
+        await start(t);
+      } catch {
+        openDetail(null, ERROR_TEXT.lost, 'scan');
+      }
+    };
+    confirm('Clear codes?', 'The check-engine light will reset.', 'Clear', go);
+  }
+
+  // Android back: pages return to where they were opened from, other tabs return Home; on Home let the OS handle it.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (pickerOpen) {
+        setPickerOpen(false);
+        return true;
+      }
+      if (screen === 'scan') return false;
+      setScreen(parent());
+      return true;
+    });
+    return () => sub.remove();
+  }, [screen, backTo, isPage, editedViaList, pickerOpen]);
+
+  if (!fontsLoaded) return null;
+
+  const renewals = allDueItems(garage.vehicles);
+
+  return (
+    <View style={[styles.root, { backgroundColor: colors.paper }]}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <View style={styles.body}>
+        <Header onBack={screen !== 'scan' ? goBack : undefined} />
+        {screen === 'scan' && (
+          <ScanScreen
+            vehicleLabel={active ? vehicleLabel(active) : null}
+            vehicleId={active ? active.chassisNumber || active.engineNumber : ''}
+            onVehiclePress={onVehiclePress}
+            onRenewalPress={(id) => {
+              const v = garage.vehicles.find((x) => x.id === id);
+              if (v) openVehicleForm(v, 'scan', false);
+            }}
+            onOpenLibrary={() => openPage('library', 'scan')}
+            renewals={renewals}
+            nameVehicleOnRenewals={garage.vehicles.length > 1}
+            profileName={firstName(profile)}
+            result={latest}
+            onViewResults={() => latest && openDetail(latest, null, 'scan')}
+            scanning={scanning}
+            status={status}
+            scenario={scenario}
+            onScenario={setScenario}
+            onStart={() => start()}
+            adaptersSupported={ADAPTERS_SUPPORTED || WIFI_SUPPORTED}
+            mode={mode}
+            onMode={setMode}
+            wifiAddress={wifiAddress}
+            wifiValid={wifi !== null}
+            onWifiAddress={changeWifiAddress}
+            adapters={adapters}
+            findingAdapters={findingAdapters}
+            adapterError={adapterError}
+            selectedAdapter={selectedAdapter}
+            onFindAdapters={findAdapters}
+            onSelectAdapter={setSelectedAdapter}
+          />
+        )}
+        {screen === 'history' && (
+          <HistoryScreen
+            history={history}
+            vehicles={garage.vehicles}
+            onOpen={(s) => openDetail(s, null, 'history')}
+            onGoHome={() => setScreen('scan')}
+          />
+        )}
+        {screen === 'detail' && (
+          <ResultsScreen
+            result={detail}
+            error={detailError}
+            onScanAgain={() => setScreen('scan')}
+            onClear={detail && detail === latest ? clear : undefined}
+          />
+        )}
+        {screen === 'library' && <LibraryScreen />}
+        {screen === 'settings' && (
+          <SettingsScreen
+            profile={profile}
+            garage={garage}
+            activeLabel={active ? vehicleLabel(active) : null}
+            onOpenProfile={() => openPage('profile', 'settings')}
+            onOpenVehicles={() => openPage('vehicles', 'settings')}
+            onOpenLibrary={() => openPage('library', 'settings')}
+          />
+        )}
+        {screen === 'profile' && (
+          <ProfileScreen
+            profile={profile}
+            onSave={(p) => {
+              setProfile(p);
+              saveProfile(p).catch(() => {});
+            }}
+          />
+        )}
+        {screen === 'vehicles' && (
+          <VehiclesScreen
+            garage={garage}
+            onEdit={(v) => openVehicleForm(v, backTo, true)}
+            onAdd={() => openVehicleForm(newVehicle(), backTo, true)}
+            onMakeActive={(id) => commitGarage(setActive(garage, id))}
+          />
+        )}
+        {screen === 'vehicle' && editing && (
+          <VehicleScreen
+            key={editing.id}
+            vehicle={editing}
+            onSave={saveVehicleForm}
+            onDelete={garage.vehicles.some((v) => v.id === editing.id) ? () => deleteVehicle(editing) : undefined}
+          />
+        )}
+      </View>
+      <VehiclePicker
+        visible={pickerOpen}
+        garage={garage}
+        onPick={(id) => {
+          commitGarage(setActive(garage, id));
+          setPickerOpen(false);
+        }}
+        onManage={() => {
+          setPickerOpen(false);
+          openPage('vehicles', 'scan');
+        }}
+        onClose={() => setPickerOpen(false)}
+      />
+      <BottomNav active={isPage ? backTo : (screen as Tab)} onChange={setScreen} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  // Android draws edge to edge, so leave room for the status bar. (iOS is not built yet; it will need
+  // react-native-safe-area-context for its notch and home-indicator insets.)
+  root: { flex: 1, paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? 0) : 0 },
+  body: { flex: 1 },
+});

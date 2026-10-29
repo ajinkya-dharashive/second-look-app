@@ -1,0 +1,104 @@
+import { ObdTransport, TransportError } from '../ble/transport';
+import { DtcEntry, lookupDtc } from '../dtc/dtcDatabase';
+import { parseCoolantTemp, parseDtcs, parseRpm, parseSpeed } from './obdParser';
+
+export interface LiveData {
+  rpm: number | null;
+  coolantC: number | null;
+  speedKmh: number | null;
+}
+
+export interface ScanResult {
+  timestamp: number;
+  /** Vehicle label at scan time, so old runs still say which car they were. */
+  vehicle?: string | null;
+  /** Id of the vehicle scanned. Absent on scans saved before multiple vehicles existed. */
+  vehicleId?: string;
+  codes: DtcEntry[];
+  live: LiveData;
+}
+
+export type ScanErrorKind = 'connect' | 'init' | 'lost' | 'permission';
+
+export class ScanError extends Error {
+  constructor(
+    public readonly kind: ScanErrorKind,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ScanError';
+  }
+}
+
+const INIT_COMMANDS = ['ATZ', 'ATE0', 'ATL0', 'ATSP0'];
+
+async function initAdapter(t: ObdTransport): Promise<boolean> {
+  for (const cmd of INIT_COMMANDS) {
+    const reply = await t.send(cmd);
+    // ATZ answers with the adapter banner, not OK.
+    if (cmd !== 'ATZ' && !reply.toUpperCase().includes('OK')) return false;
+  }
+  return true;
+}
+
+async function readLive(t: ObdTransport): Promise<LiveData> {
+  const rpm = parseRpm(await t.send('010C'));
+  const coolantC = parseCoolantTemp(await t.send('0105'));
+  const speedKmh = parseSpeed(await t.send('010D'));
+  return { rpm, coolantC, speedKmh };
+}
+
+/** One full scan cycle: connect, init (retried once), Mode 03, live PIDs, lookup. */
+export async function runScan(
+  t: ObdTransport,
+  onStatus: (status: string) => void = () => {},
+): Promise<ScanResult> {
+  try {
+    onStatus('Connecting');
+    try {
+      await t.connect();
+    } catch (e) {
+      if (e instanceof Error && e.name === 'BlePermissionError') {
+        throw new ScanError('permission', 'Bluetooth permission denied');
+      }
+      throw new ScanError('connect', 'Device not found');
+    }
+
+    onStatus('Reading systems');
+    if (!(await initAdapter(t)) && !(await initAdapter(t))) {
+      throw new ScanError('init', 'Adapter did not respond');
+    }
+
+    // An empty Mode 03 reply is "no codes", not an error.
+    const codes = parseDtcs(await t.send('03')).map(lookupDtc);
+
+    let live: LiveData = { rpm: null, coolantC: null, speedKmh: null };
+    try {
+      live = await readLive(t);
+    } catch (e) {
+      if (e instanceof TransportError) throw e;
+    }
+
+    return { timestamp: Date.now(), codes, live };
+  } catch (e) {
+    if (e instanceof ScanError) throw e;
+    if (e instanceof TransportError) throw new ScanError('lost', e.message);
+    throw e;
+  } finally {
+    await t.disconnect().catch(() => {});
+  }
+}
+
+/** Mode 04. Needs its own connection, since runScan disconnects when done. */
+export async function clearCodes(t: ObdTransport): Promise<void> {
+  try {
+    await t.connect();
+    await initAdapter(t);
+    await t.send('04');
+  } catch (e) {
+    if (e instanceof TransportError) throw new ScanError('lost', e.message);
+    throw new ScanError('connect', 'Device not found');
+  } finally {
+    await t.disconnect().catch(() => {});
+  }
+}

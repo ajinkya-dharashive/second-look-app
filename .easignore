@@ -1,0 +1,9 @@
+node_modules/
+.expo/
+dist/
+web-build/
+coverage/
+.claude/
+Car Scanner App UI/
+*.md
+*.log

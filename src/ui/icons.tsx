@@ -1,0 +1,113 @@
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
+
+export type IconName =
+  | 'activity'
+  | 'arrow'
+  | 'back'
+  | 'book'
+  | 'car'
+  | 'check'
+  | 'close'
+  | 'chevron'
+  | 'clock'
+  | 'engine'
+  | 'gauge'
+  | 'home'
+  | 'scan'
+  | 'search'
+  | 'settings'
+  | 'spark'
+  | 'user'
+  | 'warning'
+  | 'wifi';
+
+/** Icon set ported from the reference design (24x24 stroke icons). */
+export function Icon({ name, size = 20, color = '#171915' }: { name: IconName; size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
+      {paths(name, color)}
+    </Svg>
+  );
+}
+
+function paths(name: IconName, color: string) {
+  switch (name) {
+    case 'activity':
+      return <Path d="M3 12h4l2.2-6 4.2 12 2.4-6H21" />;
+    case 'arrow':
+      return <Path d="M5 12h14M14 7l5 5-5 5" />;
+    case 'back':
+      return <Path d="m15 18-6-6 6-6" />;
+    case 'book':
+      return <Path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 1 2-2h13v3H6a2 2 0 0 1-2-1zM9 7h6" />;
+    case 'car':
+      return (
+        <>
+          <Path d="M5 17h14M6 17v2M18 17v2M4 13l2-5h12l2 5v4H4z" />
+          <Circle cx="7" cy="14.5" r=".8" fill={color} />
+          <Circle cx="17" cy="14.5" r=".8" fill={color} />
+        </>
+      );
+    case 'check':
+      return <Path d="m5 12 4 4L19 6" />;
+    case 'close':
+      return <Path d="M6 6l12 12M18 6 6 18" />;
+    case 'chevron':
+      return <Path d="m9 18 6-6-6-6" />;
+    case 'clock':
+      return (
+        <>
+          <Circle cx="12" cy="12" r="9" />
+          <Path d="M12 7v5l3 2" />
+        </>
+      );
+    case 'engine':
+      return <Path d="M5 9h3l2-2h5l2 2h2v2h2v6h-3l-2 2H8l-2-2H3v-6h2zM10 4h5M12.5 4v3" />;
+    case 'gauge':
+      return (
+        <>
+          <Path d="M4.2 17a9 9 0 1 1 15.6 0" />
+          <Path d="m12 14 4-5" />
+          <Circle cx="12" cy="14" r="1.5" />
+        </>
+      );
+    case 'home':
+      return <Path d="m3 11 9-7 9 7M5 10v10h14V10M9 20v-6h6v6" />;
+    case 'scan':
+      return <Path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4M7 12h10" />;
+    case 'search':
+      return (
+        <>
+          <Circle cx="11" cy="11" r="7" />
+          <Path d="m20 20-4-4" />
+        </>
+      );
+    case 'settings':
+      return (
+        <>
+          <Circle cx="12" cy="12" r="3" />
+          <Path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1a7 7 0 0 0-1.7-1L14.5 3h-5l-.4 3a7 7 0 0 0-1.7 1L5 6.1 3 9.5 5.1 11a7 7 0 0 0 0 2L3 14.5 5 18l2.4-1a7 7 0 0 0 1.7 1l.4 3h5l.4-3a7 7 0 0 0 1.7-1l2.4 1 2-3.5-2.1-1.5a7 7 0 0 0 .1-1Z" />
+        </>
+      );
+    case 'spark':
+      return <Path d="m13 2-1 7h6l-9 13 2-9H5z" />;
+    case 'user':
+      return (
+        <>
+          <Circle cx="12" cy="8" r="4" />
+          <Path d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />
+        </>
+      );
+    case 'warning':
+      return (
+        <>
+          <Path d="M12 3 2.8 20h18.4z" />
+          <Path d="M12 9v5M12 17h.01" />
+        </>
+      );
+    case 'wifi':
+      return <Path d="M4 9a12 12 0 0 1 16 0M7 12a8 8 0 0 1 10 0M10 15a4 4 0 0 1 4 0M12 19h.01" />;
+  }
+}
+
+export { Rect };

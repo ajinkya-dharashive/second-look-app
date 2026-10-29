@@ -1,0 +1,458 @@
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Pressable, ScrollView, Text, View } from 'react-native';
+import { AdapterInfo } from '../ble/bleTransport';
+import { SimScenario } from '../ble/simulatedTransport';
+import { ConnMode } from '../ble/transport';
+import { allEntries, DtcEntry } from '../dtc/dtcDatabase';
+import { bySeverity } from '../obd/health';
+import { describeExpiry, formatDate } from '../reminders/expiry';
+import { VehicleDue } from '../storage/garage';
+import { DtcModal } from './DtcModal';
+import { ScanResult } from '../obd/scanner';
+import { HealthCard } from './HealthCard';
+import { Icon, IconName } from './icons';
+import { Field } from './Field';
+import { fonts, makeStyles, useTheme } from './theme';
+
+/** Codes previewed on Home; more than this adds a "Show all" link to the full report. */
+const PREVIEW_COUNT = 2;
+
+function greeting(name: string): string {
+  const h = new Date().getHours();
+  const hello = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  return name ? `${hello}, ${name}` : hello;
+}
+
+function todayLabel(): string {
+  return new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase();
+}
+
+function Metric({
+  icon,
+  label,
+  value,
+  unit,
+  tint,
+  fg,
+}: {
+  icon: IconName;
+  label: string;
+  value: number | null | undefined;
+  unit: string;
+  tint: string;
+  fg: string;
+}) {
+  const styles = useStyles();
+  return (
+    <View style={styles.metric}>
+      <View style={[styles.metricIcon, { backgroundColor: tint }]}>
+        <Icon name={icon} size={22} color={fg} />
+      </View>
+      <View>
+        <Text style={styles.metricLabel}>{label}</Text>
+        <Text style={styles.metricValue}>
+          {value === null || value === undefined ? '—' : value} <Text style={styles.metricUnit}>{value === null || value === undefined ? '' : unit}</Text>
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+const SCENARIOS: { key: SimScenario; label: string }[] = [
+  { key: 'twoCodes', label: '2 codes' },
+  { key: 'multiFrame', label: '6 codes' },
+  { key: 'noCodes', label: 'No codes' },
+  { key: 'noData', label: 'NO DATA' },
+  { key: 'dropsMidScan', label: 'Drops' },
+  { key: 'initFails', label: 'Init fails' },
+];
+
+interface Props {
+  scanning: boolean;
+  status: string;
+  scenario: SimScenario;
+  onScenario: (s: SimScenario) => void;
+  onStart: () => void;
+  result: ScanResult | null;
+  onViewResults: () => void;
+  /** Taps on the vehicle chip: pick a vehicle, or add the first one. */
+  onVehiclePress: () => void;
+  onRenewalPress: (vehicleId: string) => void;
+  onOpenLibrary: () => void;
+  /** PUC / insurance that are expired or due within the reminder window, across every vehicle. */
+  renewals: VehicleDue[];
+  /** Name the vehicle on each renewal row (only useful when there is more than one). */
+  nameVehicleOnRenewals: boolean;
+  profileName: string;
+  vehicleLabel: string | null;
+  /** Chassis or engine number shown under the vehicle name; empty when neither is set. */
+  vehicleId: string;
+  adaptersSupported: boolean;
+  mode: ConnMode;
+  onMode: (m: ConnMode) => void;
+  wifiAddress: string;
+  wifiValid: boolean;
+  onWifiAddress: (text: string) => void;
+  adapters: AdapterInfo[];
+  findingAdapters: boolean;
+  adapterError: string | null;
+  selectedAdapter: string | null;
+  onFindAdapters: () => void;
+  onSelectAdapter: (id: string) => void;
+}
+
+export function ScanScreen({
+  scanning,
+  status,
+  scenario,
+  onScenario,
+  onStart,
+  result,
+  onViewResults,
+  onVehiclePress,
+  onRenewalPress,
+  onOpenLibrary,
+  renewals,
+  nameVehicleOnRenewals,
+  profileName,
+  vehicleLabel,
+  vehicleId,
+  adaptersSupported,
+  mode,
+  onMode,
+  wifiAddress,
+  wifiValid,
+  onWifiAddress,
+  adapters,
+  findingAdapters,
+  adapterError,
+  selectedAdapter,
+  onFindAdapters,
+  onSelectAdapter,
+}: Props) {
+  const styles = useStyles();
+  const { colors, urgency, scheme } = useTheme();
+  const needsAdapter = (mode === 'bluetooth' && !selectedAdapter) || (mode === 'wifi' && !wifiValid);
+  const [selected, setSelected] = useState<DtcEntry | null>(null);
+  const progress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!scanning) return;
+    progress.setValue(0);
+    const loop = Animated.loop(
+      Animated.timing(progress, { toValue: 1, duration: 1600, easing: Easing.inOut(Easing.ease), useNativeDriver: false }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [scanning, progress]);
+
+  const barLeft = progress.interpolate({ inputRange: [0, 1], outputRange: ['-35%', '100%'] });
+
+  return (
+    <>
+    <ScrollView contentContainerStyle={styles.scroll}>
+      <View style={styles.page}>
+        <Text style={styles.overline}>{todayLabel()}</Text>
+        <Text style={styles.h1}>{greeting(profileName)}</Text>
+
+        <Pressable onPress={onVehiclePress} accessibilityRole="button" style={styles.vehicleChip}>
+          <View style={styles.vehicleIcon}>
+            <Icon name="car" size={20} color={colors.lime} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.vehicleName}>{vehicleLabel ?? 'Add your vehicle'}</Text>
+            <Text style={styles.vehicleId}>{vehicleId || 'Tap to add details'}</Text>
+          </View>
+          <Icon name="chevron" size={16} color={colors.muted} />
+        </Pressable>
+
+        <HealthCard result={result} onViewReport={onViewResults} />
+
+        {renewals.length > 0 && (
+          <View style={styles.attention}>
+            <View>
+              <Text style={styles.overline}>RENEWALS</Text>
+              <Text style={styles.h2}>Needs renewing</Text>
+            </View>
+            {renewals.map((r) => {
+              const u = urgency[r.status === 'expired' ? 'Critical' : 'Moderate'];
+              return (
+                <Pressable key={`${r.vehicleId}-${r.kind}`} onPress={() => onRenewalPress(r.vehicleId)} accessibilityRole="button" style={styles.faultRow}>
+                  <View style={[styles.faultIcon, { backgroundColor: u.bg }]}>
+                    <Icon name="clock" size={20} color={u.accent} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.faultTitle}>{r.label}</Text>
+                    <Text style={styles.faultSub}>
+                      {nameVehicleOnRenewals && r.vehicle ? `${r.vehicle} · ` : ''}
+                      {describeExpiry(r.days)} · {formatDate(r.iso)}
+                    </Text>
+                  </View>
+                  <View style={[styles.pill, { backgroundColor: u.bg }]}>
+                    <Text style={[styles.pillText, { color: u.fg }]}>{r.status === 'expired' ? 'EXPIRED' : 'DUE SOON'}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        <View style={[styles.hero, scanning && styles.heroBusy]}>
+          <View style={styles.heroHead}>
+            <View style={styles.iconSquare}>
+              <Icon name={scanning ? 'activity' : 'scan'} size={25} color={colors.lime} />
+            </View>
+            <View style={styles.connection}>
+              <View style={[styles.dot, scanning && styles.dotLive]} />
+              <Text style={styles.connectionText}>{scanning ? status || 'Reading systems' : 'Ready to scan'}</Text>
+            </View>
+          </View>
+
+          <Text style={styles.heroOverline}>{scanning ? 'DIAGNOSTIC IN PROGRESS' : 'QUICK SCAN'}</Text>
+          <Text style={styles.heroTitle}>{scanning ? 'Checking your vehicle' : 'Know what your car knows.'}</Text>
+          <Text style={styles.heroCopy}>
+            {scanning
+              ? 'Reading control modules and checking for active fault codes.'
+              : 'Read stored fault codes and get a plain-English explanation and urgency for each.'}
+          </Text>
+
+          {scanning && (
+            <View style={styles.track}>
+              <Animated.View style={[styles.bar, { left: barLeft }]} />
+            </View>
+          )}
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={onStart}
+            disabled={scanning || needsAdapter}
+            style={[styles.button, (scanning || needsAdapter) && styles.buttonBusy]}
+          >
+            <Text style={styles.buttonText}>
+              {scanning ? 'Scanning…' : needsAdapter ? 'Choose an adapter below' : 'Start vehicle scan'}
+            </Text>
+          </Pressable>
+          <Text style={styles.note}>Ignition on, engine can be off</Text>
+        </View>
+
+        <View>
+          <Text style={styles.overline}>LIVE DATA</Text>
+          <Text style={styles.h2}>At a glance</Text>
+        </View>
+        <View style={styles.metrics}>
+          <Metric icon="engine" label="ENGINE TEMP" value={result?.live.coolantC} unit="°C" tint={urgency.Informational.bg} fg={urgency.Informational.fg} />
+          <Metric icon="gauge" label="ENGINE SPEED" value={result?.live.rpm} unit="RPM" tint={urgency.Moderate.bg} fg={urgency.Moderate.fg} />
+          <Metric icon="activity" label="VEHICLE SPEED" value={result?.live.speedKmh} unit="km/h" tint="rgba(191,231,34,0.18)" fg={scheme === 'dark' ? colors.lime : '#789500'} />
+        </View>
+
+        {result && result.codes.length > 0 && (
+          <View style={styles.attention}>
+            <View style={styles.attentionHead}>
+              <View>
+                <Text style={styles.overline}>DIAGNOSTICS</Text>
+                <Text style={styles.h2}>Needs attention</Text>
+              </View>
+              <View style={styles.count}>
+                <Text style={styles.countText}>{result.codes.length} ACTIVE</Text>
+              </View>
+            </View>
+            {bySeverity(result.codes)
+              .slice(0, PREVIEW_COUNT)
+              .map((c) => {
+                const u = urgency[c.urgency];
+                return (
+                  <Pressable key={c.code} onPress={() => setSelected(c)} accessibilityRole="button" style={styles.faultRow}>
+                    <View style={[styles.faultIcon, { backgroundColor: u.bg }]}>
+                      <Icon name="warning" size={20} color={u.accent} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.faultCode, { color: u.accent }]}>{c.code}</Text>
+                      <Text style={styles.faultTitle} numberOfLines={1}>
+                        {c.short_description}
+                      </Text>
+                    </View>
+                    <View style={[styles.pill, { backgroundColor: u.bg }]}>
+                      <Text style={[styles.pillText, { color: u.fg }]}>{c.urgency.toUpperCase()}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            {result.codes.length > PREVIEW_COUNT && (
+              <Pressable onPress={onViewResults} accessibilityRole="button">
+                <Text style={styles.more}>Show all ›</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
+        <Pressable onPress={onOpenLibrary} accessibilityRole="button" style={styles.libraryCard}>
+          <View style={styles.libraryIcon}>
+            <Icon name="book" size={22} color={colors.lime} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.libraryTitle}>Code library</Text>
+            <Text style={styles.librarySub}>
+              Look up {allEntries().length} fault codes and what your dashboard lights mean
+            </Text>
+          </View>
+          <Icon name="chevron" size={16} color={colors.muted} />
+        </Pressable>
+
+        <View style={styles.sim}>
+          {adaptersSupported && (
+            <View style={styles.chips}>
+              {(['bluetooth', 'wifi', 'simulator'] as const).map((m) => (
+                <Pressable
+                  key={m}
+                  onPress={() => onMode(m)}
+                  disabled={scanning}
+                  style={[styles.chip, mode === m && styles.chipOn]}
+                >
+                  <Text style={[styles.chipText, mode === m && styles.chipTextOn]}>
+                    {m === 'bluetooth' ? 'Bluetooth' : m === 'wifi' ? 'WiFi' : 'Simulator'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+
+          {mode === 'simulator' ? (
+            <>
+              <Text style={styles.overline}>SIMULATOR</Text>
+              <View style={styles.chips}>
+                {SCENARIOS.map((s) => (
+                  <Pressable
+                    key={s.key}
+                    onPress={() => onScenario(s.key)}
+                    disabled={scanning}
+                    style={[styles.chip, scenario === s.key && styles.chipOn]}
+                  >
+                    <Text style={[styles.chipText, scenario === s.key && styles.chipTextOn]}>{s.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          ) : mode === 'wifi' ? (
+            <>
+              <Text style={styles.overline}>WIFI ADAPTER</Text>
+              <Field
+                label="ADAPTER ADDRESS"
+                value={wifiAddress}
+                onChangeText={onWifiAddress}
+                placeholder="192.168.0.10:35000"
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!scanning}
+                error={!wifiValid ? 'Enter an address like 192.168.0.10 or 192.168.0.10:35000' : undefined}
+                mono
+              />
+              <Text style={styles.hint}>
+                First join the adapter's WiFi network in your phone's settings. Your phone has no internet while connected to it.
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text style={styles.overline}>BLUETOOTH ADAPTER</Text>
+              <Pressable onPress={onFindAdapters} disabled={scanning || findingAdapters} style={styles.findBtn}>
+                <Text style={styles.lastText}>{findingAdapters ? 'Looking for devices…' : 'Find adapters'}</Text>
+              </Pressable>
+              {adapterError && <Text style={styles.errorText}>{adapterError}</Text>}
+              {!findingAdapters && adapters.length === 0 && !adapterError && (
+                <Text style={styles.hint}>Plug in the adapter, turn the ignition on, then tap Find adapters.</Text>
+              )}
+              {adapters.map((a) => (
+                <Pressable
+                  key={a.id}
+                  onPress={() => onSelectAdapter(a.id)}
+                  disabled={scanning}
+                  style={[styles.lastRow, selectedAdapter === a.id && styles.rowOn]}
+                >
+                  <Text style={[styles.lastText, selectedAdapter === a.id && styles.onLime]}>{a.name}</Text>
+                  <Text style={[styles.hint, selectedAdapter === a.id && styles.onLime]}>
+                    {selectedAdapter === a.id ? 'Selected' : a.rssi === null ? '' : `${a.rssi} dBm`}
+                  </Text>
+                </Pressable>
+              ))}
+            </>
+          )}
+        </View>
+      </View>
+    </ScrollView>
+    <DtcModal entry={selected} onClose={() => setSelected(null)} />
+    </>
+  );
+}
+
+const useStyles = makeStyles((t) => {
+  const c = t.colors;
+  const card = { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 18 } as const;
+  return {
+    scroll: { flexGrow: 1 },
+    page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 14 },
+    overline: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4, color: c.muted },
+    h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text, marginBottom: 6 },
+
+    hero: { backgroundColor: c.lime, borderRadius: 18, padding: 26, ...t.shadow },
+    heroBusy: { backgroundColor: c.limeBusy },
+    heroHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    iconSquare: { width: 46, height: 46, borderRadius: 11, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
+    connection: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: c.onLime },
+    dotLive: { boxShadow: '0 0 0 5px rgba(23,25,21,0.12)' },
+    connectionText: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 0.9, textTransform: 'uppercase', color: c.onLime },
+    heroOverline: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4, color: '#626b37', marginTop: 34 },
+    heroTitle: { fontFamily: fonts.uiBold, fontSize: 28, lineHeight: 32, letterSpacing: -1, color: c.onLime, marginTop: 7, maxWidth: 280 },
+    heroCopy: { fontFamily: fonts.ui, fontSize: 13, lineHeight: 21, color: '#555b35', marginTop: 12, maxWidth: 300 },
+    track: { height: 4, borderRadius: 2, backgroundColor: 'rgba(23,25,21,0.15)', overflow: 'hidden', marginTop: 24 },
+    bar: { position: 'absolute', width: '35%', height: 4, borderRadius: 2, backgroundColor: c.onLime },
+    button: { backgroundColor: '#171915', borderRadius: 11, minHeight: 50, alignItems: 'center', justifyContent: 'center', marginTop: 24 },
+    buttonBusy: { opacity: 0.8 },
+    buttonText: { fontFamily: fonts.uiBold, fontSize: 14, color: '#fbfaf5' },
+    note: { fontFamily: fonts.ui, fontSize: 11, color: '#69703d', textAlign: 'center', marginTop: 11 },
+
+    lastRow: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16 },
+    lastText: { fontFamily: fonts.uiBold, fontSize: 13, color: c.text },
+    onLime: { color: c.onLime },
+    h2: { fontFamily: fonts.uiBold, fontSize: 21, letterSpacing: -0.7, color: c.text },
+    libraryCard: { ...card, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, ...t.shadow },
+    libraryIcon: { width: 44, height: 44, borderRadius: 11, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
+    libraryTitle: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
+    librarySub: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18, color: c.muted, marginTop: 2 },
+    vehicleChip: { ...card, flexDirection: 'row', alignItems: 'center', gap: 11, borderRadius: 12, padding: 8, paddingRight: 12 },
+    vehicleIcon: { width: 38, height: 34, borderRadius: 9, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
+    vehicleName: { fontFamily: fonts.uiBold, fontSize: 12, color: c.text },
+    vehicleId: { fontFamily: fonts.mono, fontSize: 9, color: c.muted, marginTop: 2 },
+
+    metrics: { gap: 10 },
+    metric: { ...card, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, ...t.shadow },
+    metricIcon: { width: 42, height: 42, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+    metricLabel: { fontFamily: fonts.mono, fontSize: 9, letterSpacing: 1.2, color: c.muted },
+    metricValue: { fontFamily: fonts.uiBold, fontSize: 21, letterSpacing: -0.8, color: c.text, marginTop: 2 },
+    metricUnit: { fontFamily: fonts.ui, fontSize: 11, letterSpacing: 0, color: c.muted },
+
+    attention: { ...card, padding: 16, gap: 10, ...t.shadow },
+    attentionHead: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 4 },
+    count: { backgroundColor: t.urgency.Critical.bg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
+    countText: { fontFamily: fonts.mono, fontSize: 9, letterSpacing: 0.8, color: t.urgency.Critical.fg },
+    faultRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.raised, borderRadius: 12, padding: 12 },
+    faultIcon: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+    faultCode: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1 },
+    faultTitle: { fontFamily: fonts.uiBold, fontSize: 13, color: c.text, marginTop: 2 },
+    faultSub: { fontFamily: fonts.ui, fontSize: 11, color: c.muted, marginTop: 2 },
+    pill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
+    pillText: { fontFamily: fonts.mono, fontSize: 8, letterSpacing: 0.8 },
+    more: { fontFamily: fonts.uiBold, fontSize: 12, color: c.text, textAlign: 'center', paddingTop: 2 },
+
+    findBtn: { borderColor: c.text, borderWidth: 1, borderRadius: 11, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
+    rowOn: { borderColor: c.lime, backgroundColor: c.lime },
+    hint: { fontFamily: fonts.ui, fontSize: 11, lineHeight: 17, color: c.muted },
+    errorText: { fontFamily: fonts.ui, fontSize: 12, color: c.danger },
+
+    sim: { marginTop: 10, gap: 10, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 16 },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    chip: { borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+    chipOn: { backgroundColor: c.lime, borderColor: c.lime },
+    chipText: { fontFamily: fonts.mono, fontSize: 11, color: c.text },
+    chipTextOn: { color: c.onLime },
+  };
+});

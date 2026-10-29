@@ -1,0 +1,52 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ScanResult } from '../obd/scanner';
+
+const KEY = 'obd.history';
+const LEGACY_KEY = 'obd.lastScan'; // single saved scan, from before history existed
+export const MAX_HISTORY = 100;
+
+/** Newest first, capped so storage stays small. Pure, so it's easy to test. */
+export function withScan(history: ScanResult[], scan: ScanResult): ScanResult[] {
+  return [scan, ...history].slice(0, MAX_HISTORY);
+}
+
+/**
+ * Does this scan belong to the vehicle? Scans saved before multiple vehicles have no id, so they are
+ * matched by the label stored with them.
+ */
+export function scanBelongsTo(scan: ScanResult, v: { id: string; label: string | null }): boolean {
+  return scan.vehicleId ? scan.vehicleId === v.id : (scan.vehicle ?? null) === v.label;
+}
+
+/** The newest scan for a vehicle; with no vehicle chosen, the newest scan of all. */
+export function latestScan(history: ScanResult[], v: { id: string; label: string | null } | null): ScanResult | null {
+  if (!v) return history[0] ?? null;
+  return history.find((s) => scanBelongsTo(s, v)) ?? null;
+}
+
+/** Gives scans taken before any vehicle was added to the first vehicle, so Home keeps showing them. */
+export function claimUnassigned(history: ScanResult[], v: { id: string; label: string | null }): ScanResult[] {
+  return history.map((s) => (!s.vehicleId && !s.vehicle ? { ...s, vehicleId: v.id, vehicle: v.label } : s));
+}
+
+export async function saveHistory(history: ScanResult[]): Promise<void> {
+  await AsyncStorage.setItem(KEY, JSON.stringify(history));
+}
+
+export async function loadHistory(): Promise<ScanResult[]> {
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    if (raw) return JSON.parse(raw) as ScanResult[];
+
+    // One-time migration: keep the scan that was saved before history existed.
+    const legacy = await AsyncStorage.getItem(LEGACY_KEY);
+    if (legacy) {
+      const migrated = [JSON.parse(legacy) as ScanResult];
+      await saveHistory(migrated);
+      return migrated;
+    }
+  } catch {
+    // Corrupt or unavailable storage: start with an empty history rather than crashing.
+  }
+  return [];
+}
