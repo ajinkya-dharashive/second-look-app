@@ -16,7 +16,7 @@ const LEVEL: Record<LightLevel, { label: string; urgency: 'Critical' | 'Moderate
   info: { label: 'INFO', urgency: 'Informational' },
 };
 
-export function LibraryScreen() {
+export function LibraryScreen({ onAskAi }: { onAskAi: (entry: DtcEntry) => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const lightColors = useLightColors();
@@ -118,7 +118,14 @@ export function LibraryScreen() {
           keyboardShouldPersistTaps="handled"
         />
       )}
-      <DtcModal entry={selected} onClose={() => setSelected(null)} />
+      <DtcModal
+        entry={selected}
+        onClose={() => setSelected(null)}
+        onAsk={(e) => {
+          setSelected(null);
+          onAskAi(e);
+        }}
+      />
     </>
   );
 }

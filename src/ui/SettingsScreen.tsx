@@ -14,6 +14,7 @@ interface Props {
   onOpenProfile: () => void;
   onOpenVehicles: () => void;
   onOpenLibrary: () => void;
+  onOpenManageAi: () => void;
   onShareReport: () => void;
 }
 
@@ -24,7 +25,7 @@ const MODES: { key: ThemeMode; label: string }[] = [
 ];
 
 /** Menu of settings pages. Each row opens its own page, like the Code library. */
-export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, onOpenVehicles, onOpenLibrary, onShareReport }: Props) {
+export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, onOpenVehicles, onOpenLibrary, onOpenManageAi, onShareReport }: Props) {
   const styles = useStyles();
   const { mode, setMode } = useTheme();
   const count = garage.vehicles.length;
@@ -51,6 +52,7 @@ export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, on
             onPress={onOpenVehicles}
           />
           <MenuRow icon="book" title="Code library" sub="Fault codes and dashboard warning lights" onPress={onOpenLibrary} />
+          <MenuRow icon="gauge" title="Manage AI" sub="Model download, storage and saved chats" onPress={onOpenManageAi} />
         </View>
 
         <View style={styles.appearance}>

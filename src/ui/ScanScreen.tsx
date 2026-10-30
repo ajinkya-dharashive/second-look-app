@@ -99,6 +99,7 @@ interface Props {
   selectedAdapter: string | null;
   onFindAdapters: () => void;
   onSelectAdapter: (id: string) => void;
+  onAskAi: (entry: DtcEntry) => void;
 }
 
 export function ScanScreen({
@@ -129,6 +130,7 @@ export function ScanScreen({
   selectedAdapter,
   onFindAdapters,
   onSelectAdapter,
+  onAskAi,
 }: Props) {
   const styles = useStyles();
   const { colors, urgency, scheme } = useTheme();
@@ -378,7 +380,14 @@ export function ScanScreen({
         </View>
       </View>
     </ScrollView>
-    <DtcModal entry={selected} onClose={() => setSelected(null)} />
+    <DtcModal
+      entry={selected}
+      onClose={() => setSelected(null)}
+      onAsk={(e) => {
+        setSelected(null);
+        onAskAi(e);
+      }}
+    />
     </>
   );
 }

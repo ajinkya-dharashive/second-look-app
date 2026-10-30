@@ -12,9 +12,11 @@ interface Props {
   onClear?: () => void;
   /** Shown on the error page, so a failed scan can be sent along with its log. */
   onShareReport?: () => void;
+  /** Opens the offline assistant with this scan's codes and readings as context. */
+  onAskAi?: () => void;
 }
 
-export function ResultsScreen({ result, error, onScanAgain, onClear, onShareReport }: Props) {
+export function ResultsScreen({ result, error, onScanAgain, onClear, onShareReport, onAskAi }: Props) {
   const styles = useStyles();
   const { urgency: urgencyStyle } = useTheme();
   if (error) {
@@ -63,6 +65,11 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onShareRepo
         <Pressable style={styles.primary} onPress={onScanAgain} accessibilityRole="button">
           <Text style={styles.primaryText}>Scan again</Text>
         </Pressable>
+        {onAskAi && (
+          <Pressable style={styles.outlined} onPress={onAskAi} accessibilityRole="button">
+            <Text style={styles.outlinedText}>Ask AI about this scan</Text>
+          </Pressable>
+        )}
       </Page>
     );
   }
@@ -91,6 +98,11 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onShareRepo
       <Pressable style={styles.primary} onPress={onScanAgain} accessibilityRole="button">
         <Text style={styles.primaryText}>Scan again</Text>
       </Pressable>
+      {onAskAi && (
+        <Pressable style={styles.outlined} onPress={onAskAi} accessibilityRole="button">
+          <Text style={styles.outlinedText}>Ask AI about this scan</Text>
+        </Pressable>
+      )}
       {onClear && (
         <Pressable style={styles.outlined} onPress={onClear} accessibilityRole="button">
           <Text style={styles.outlinedText}>Clear codes</Text>

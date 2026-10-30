@@ -14,7 +14,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.xenio.secondlook"
+      "bundleIdentifier": "com.xenio.secondlook",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.xenio.secondlook",
@@ -45,7 +48,8 @@
           "isBackgroundEnabled": false,
           "bluetoothAlwaysPermission": "Allow $(PRODUCT_NAME) to connect to your OBD2 adapter"
         }
-      ]
+      ],
+      "llama.rn"
     ],
     "extra": {
       "eas": {

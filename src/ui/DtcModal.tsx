@@ -6,10 +6,12 @@ import { fonts, makeStyles, useTheme } from './theme';
 interface Props {
   entry: DtcEntry | null;
   onClose: () => void;
+  /** Offered when the offline assistant is available; the caller closes this dialog and opens the chat. */
+  onAsk?: (entry: DtcEntry) => void;
 }
 
 /** Centered dialog with one fault code's explanation and likely causes. */
-export function DtcModal({ entry, onClose }: Props) {
+export function DtcModal({ entry, onClose, onAsk }: Props) {
   const styles = useStyles();
   const { colors, urgency } = useTheme();
   const u = entry ? urgency[entry.urgency] : null;
@@ -52,6 +54,12 @@ export function DtcModal({ entry, onClose }: Props) {
                 </>
               )}
             </ScrollView>
+
+            {onAsk && (
+              <Pressable onPress={() => onAsk(entry)} accessibilityRole="button" style={styles.ask}>
+                <Text style={styles.askText}>Ask AI about this code</Text>
+              </Pressable>
+            )}
           </Pressable>
         )}
       </Pressable>
@@ -83,5 +91,7 @@ const useStyles = makeStyles((t) => {
     body: { flexGrow: 0 },
     head2: { fontFamily: fonts.uiBold, fontSize: 12, color: c.text, marginBottom: 4 },
     text: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21, color: c.muted },
+    ask: { alignItems: 'center', backgroundColor: c.lime, borderRadius: 999, paddingVertical: 12 },
+    askText: { fontFamily: fonts.uiBold, fontSize: 13, color: c.onLime },
   } as const;
 });

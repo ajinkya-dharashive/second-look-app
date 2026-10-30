@@ -1,13 +1,15 @@
 import { Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, IconName } from './icons';
 import { fonts, makeStyles, useTheme } from './theme';
 
 // 'scan' is the Home tab; it sits in the center.
-export type Tab = 'history' | 'scan' | 'settings';
+export type Tab = 'history' | 'scan' | 'assistant' | 'settings';
 
 const ITEMS: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'history', label: 'History', icon: 'clock' },
   { key: 'scan', label: 'Home', icon: 'home' },
+  { key: 'assistant', label: 'Ask AI', icon: 'spark' },
   { key: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
@@ -20,8 +22,9 @@ interface Props {
 export function BottomNav({ active, onChange }: Props) {
   const styles = useStyles();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, { paddingBottom: Math.max(14, insets.bottom) }]}>
       <View style={styles.bar}>
         {ITEMS.map((i) => {
           const on = active === i.key;

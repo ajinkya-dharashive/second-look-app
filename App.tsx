@@ -5,6 +5,7 @@ import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, BackHandler, Platform, StatusBar as RNStatusBar, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   AdapterInfo,
   ADAPTERS_SUPPORTED,
@@ -41,6 +42,12 @@ import { HistoryScreen } from './src/ui/HistoryScreen';
 import { ResultsScreen } from './src/ui/ResultsScreen';
 import { ScanScreen } from './src/ui/ScanScreen';
 import { ThemeProvider, useTheme } from './src/ui/theme';
+import { baseChatId, codeChatId, GENERAL_CHAT_ID, parseChatId, SavedChat, scanChatId } from './src/ai/chatHistory';
+import { ChatContext, contextFromScan } from './src/ai/prompt';
+import { DtcEntry, lookupDtc } from './src/dtc/dtcDatabase';
+import { AssistantScreen } from './src/ui/AssistantScreen';
+import { ChatsScreen } from './src/ui/ChatsScreen';
+import { ManageAiScreen } from './src/ui/ManageAiScreen';
 import { LibraryScreen } from './src/ui/LibraryScreen';
 import { ProfileScreen } from './src/ui/ProfileScreen';
 import { SettingsScreen } from './src/ui/SettingsScreen';
@@ -51,9 +58,10 @@ import { EMPTY_PROFILE, firstName, loadProfile, Profile, saveProfile } from './s
 import { syncExpiryReminders } from './src/reminders/notifications';
 
 // The three tabs, plus pages opened from them. Back from a page returns to the tab it was opened from.
-type Page = 'detail' | 'library' | 'profile' | 'vehicles' | 'vehicle';
+type Page = 'detail' | 'library' | 'profile' | 'vehicles' | 'vehicle' | 'manageAi' | 'chats';
 type Screen = Tab | Page;
 
+const NO_CONTEXT: ChatContext = { codes: [], live: [] };
 const WIFI_KEY = 'obd.wifiAddress';
 const DEFAULT_WIFI = `${DEFAULT_WIFI_HOST}:${DEFAULT_WIFI_PORT}`;
 
@@ -77,16 +85,24 @@ function confirm(title: string, message: string, confirmLabel: string, onConfirm
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <AppContent />
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <AppContent />
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
 
 function AppContent() {
   const { colors, scheme } = useTheme();
+  const insets = useSafeAreaInsets();
   const [fontsLoaded] = useFonts({ Manrope_500Medium, Manrope_700Bold, DMMono_500Medium });
   const [screen, setScreen] = useState<Screen>('scan');
+  const [assistantCtx, setAssistantCtx] = useState<ChatContext>(NO_CONTEXT);
+  const [assistantReturn, setAssistantReturn] = useState<Screen | null>(null);
+  const [assistantStarter, setAssistantStarter] = useState<string | undefined>(undefined);
+  const [assistantBaseId, setAssistantBaseId] = useState(GENERAL_CHAT_ID);
+  const [assistantResumeId, setAssistantResumeId] = useState<string | undefined>(undefined);
   const [scanning, setScanning] = useState(false);
   const [status, setStatus] = useState('');
   const [scenario, setScenario] = useState<SimScenario>('twoCodes');
@@ -163,8 +179,52 @@ function AppContent() {
     openPage('vehicle', from);
   }
 
-  const isPage = screen !== 'scan' && screen !== 'history' && screen !== 'settings';
-  const parent = (): Screen => (screen === 'vehicle' && editedViaList ? 'vehicles' : isPage ? backTo : 'scan');
+  const isPage = screen !== 'scan' && screen !== 'history' && screen !== 'settings' && screen !== 'assistant';
+  const parent = (): Screen =>
+    screen === 'assistant' && assistantReturn
+      ? assistantReturn
+      : screen === 'vehicle' && editedViaList
+        ? 'vehicles'
+        : isPage
+          ? backTo
+          : 'scan';
+
+  /**
+   * `baseId` is the scan, code or general chat; it opens that chat's latest conversation, or a new one.
+   * `resumeId` opens one specific saved conversation instead. `returnTo` is where Back goes.
+   */
+  function openAssistant(context: ChatContext, baseId: string, returnTo: Screen | null, starter?: string, resumeId?: string) {
+    setAssistantCtx(context);
+    setAssistantBaseId(baseId);
+    setAssistantResumeId(resumeId);
+    setAssistantReturn(returnTo);
+    setAssistantStarter(starter);
+    setScreen('assistant');
+  }
+
+  /** Reopens a saved chat with the context it was started with, where that still exists. */
+  function resumeChat(chat: SavedChat) {
+    const target = parseChatId(chat.id);
+    let context: ChatContext = NO_CONTEXT;
+    if (target?.kind === 'scan') {
+      const scan = history.find((s) => s.timestamp === target.timestamp);
+      if (scan) context = contextFromScan(scan);
+    } else if (target?.kind === 'code') {
+      context = { vehicle: active ? vehicleLabel(active) : null, codes: [lookupDtc(target.code)], live: [] };
+    }
+    // Back from the chat returns to the list, and Back from the list then goes Home (not back into the chat).
+    setBackTo('scan');
+    openAssistant(context, baseChatId(chat.id), 'chats', undefined, chat.id);
+  }
+
+  function askAboutCode(entry: DtcEntry, returnTo: Screen) {
+    openAssistant(
+      { vehicle: active ? vehicleLabel(active) : null, codes: [entry], live: [] },
+      codeChatId(entry.code),
+      returnTo,
+      `Explain ${entry.code} in simple terms. Is it safe to keep driving?`,
+    );
+  }
 
   function goBack() {
     setScreen(parent());
@@ -295,19 +355,20 @@ function AppContent() {
       return true;
     });
     return () => sub.remove();
-  }, [screen, backTo, isPage, editedViaList, pickerOpen]);
+  }, [screen, backTo, isPage, editedViaList, pickerOpen, assistantReturn]);
 
   if (!fontsLoaded) return null;
 
   const renewals = allDueItems(garage.vehicles);
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.paper }]}>
+    <View style={[styles.root, { backgroundColor: colors.paper }, Platform.OS === 'ios' && { paddingTop: insets.top }]}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <View style={styles.body}>
         <Header onBack={screen !== 'scan' ? goBack : undefined} />
         {screen === 'scan' && (
           <ScanScreen
+            onAskAi={(e) => askAboutCode(e, 'scan')}
             vehicleLabel={active ? vehicleLabel(active) : null}
             vehicleId={active ? active.chassisNumber || active.engineNumber : ''}
             onVehiclePress={onVehiclePress}
@@ -355,9 +416,19 @@ function AppContent() {
             onScanAgain={() => setScreen('scan')}
             onClear={detail && detail === latest ? clear : undefined}
             onShareReport={shareDiagnostics}
+            onAskAi={detail ? () => openAssistant(contextFromScan(detail), scanChatId(detail.timestamp), 'detail') : undefined}
           />
         )}
-        {screen === 'library' && <LibraryScreen />}
+        {screen === 'library' && <LibraryScreen onAskAi={(e) => askAboutCode(e, 'library')} />}
+        {screen === 'manageAi' && <ManageAiScreen />}
+        {screen === 'chats' && <ChatsScreen history={history} onOpen={resumeChat} />}
+        {screen === 'assistant' && <AssistantScreen
+            context={assistantCtx}
+            baseId={assistantBaseId}
+            resumeId={assistantResumeId}
+            starter={assistantStarter}
+            onOpenChats={() => openPage('chats', 'assistant')}
+          />}
         {screen === 'settings' && (
           <SettingsScreen
             profile={profile}
@@ -366,6 +437,7 @@ function AppContent() {
             onOpenProfile={() => openPage('profile', 'settings')}
             onOpenVehicles={() => openPage('vehicles', 'settings')}
             onOpenLibrary={() => openPage('library', 'settings')}
+            onOpenManageAi={() => openPage('manageAi', 'settings')}
             onShareReport={shareDiagnostics}
           />
         )}
@@ -408,14 +480,25 @@ function AppContent() {
         }}
         onClose={() => setPickerOpen(false)}
       />
-      <BottomNav active={isPage ? backTo : (screen as Tab)} onChange={setScreen} />
+      <BottomNav
+        active={isPage ? backTo : (screen as Tab)}
+        onChange={(t) => {
+          // Opening the assistant from the bar starts the general chat; already there, do nothing so a
+          // scan's chat is not swapped under its own messages.
+          if (t === 'assistant') {
+            if (screen !== 'assistant') openAssistant(NO_CONTEXT, GENERAL_CHAT_ID, null);
+          } else {
+            setScreen(t);
+          }
+        }}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  // Android draws edge to edge, so leave room for the status bar. (iOS is not built yet; it will need
-  // react-native-safe-area-context for its notch and home-indicator insets.)
+  // Android draws edge to edge, so leave room for the status bar. iOS takes the notch inset from
+  // react-native-safe-area-context (applied inline in AppContent).
   root: { flex: 1, paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? 0) : 0 },
   body: { flex: 1 },
 });

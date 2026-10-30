@@ -1,0 +1,125 @@
+import { DtcEntry } from '../dtc/dtcDatabase';
+import { formatSize, recommendedModel } from './models';
+import {
+  buildFacts,
+  buildGateMessages,
+  buildMessages,
+  ChatMessage,
+  contextFromScan,
+  looksLikeDtc,
+  parseGateAnswer,
+  SCOPE_REFUSAL,
+  SYSTEM_PROMPT,
+} from './prompt';
+
+const code = (c: string, urgency: DtcEntry['urgency'] = 'Moderate'): DtcEntry => ({
+  code: c,
+  short_description: `desc ${c}`,
+  explanation: `explain ${c}`,
+  likely_causes: ['bad sensor', 'wiring'],
+  urgency,
+  category: 'Engine',
+});
+
+describe('buildFacts', () => {
+  test('says so when there are no codes', () => {
+    expect(buildFacts({ codes: [], live: [] })).toContain('none stored');
+  });
+  test('lists codes, causes, vehicle and live data', () => {
+    const facts = buildFacts({
+      vehicle: '2015 Honda City',
+      codes: [code('P0300', 'Critical')],
+      live: [{ name: 'RPM', value: '800' }],
+    });
+    expect(facts).toContain('2015 Honda City');
+    expect(facts).toContain('P0300 (Critical, Engine)');
+    expect(facts).toContain('bad sensor; wiring');
+    expect(facts).toContain('RPM: 800');
+  });
+  test('caps the number of codes to protect the context window', () => {
+    const codes = Array.from({ length: 12 }, (_, i) => code(`P01${i}`));
+    const facts = buildFacts({ codes, live: [] });
+    expect(facts).toContain('(4 more not shown)');
+    expect(facts).not.toContain('P0111');
+  });
+});
+
+describe('buildMessages', () => {
+  test('system first, question last, history trimmed', () => {
+    const history: ChatMessage[] = Array.from({ length: 10 }, (_, i) => ({
+      role: i % 2 ? 'assistant' : 'user',
+      content: `m${i}`,
+    }));
+    const msgs = buildMessages({ codes: [code('P0420')], live: [] }, history, '  Is it safe?  ');
+    expect(msgs[0].role).toBe('system');
+    expect(msgs[0].content).toContain('P0420');
+    expect(msgs[msgs.length - 1]).toEqual({ role: 'user', content: 'Is it safe?' });
+    expect(msgs).toHaveLength(1 + 6 + 1);
+    expect(msgs[1].content).toBe('m4');
+  });
+});
+
+describe('recommendedModel', () => {
+  const GB = 1024 ** 3;
+  test('big phones get the 1B model, small ones the 0.5B', () => {
+    expect(recommendedModel(6 * GB).id).toBe('gemma-3-1b');
+    expect(recommendedModel(2.5 * GB).id).toBe('qwen-2.5-0.5b');
+  });
+  test('unknown RAM falls back to the smallest', () => {
+    expect(recommendedModel(null).id).toBe('qwen-2.5-0.5b');
+  });
+});
+
+test('formatSize', () => {
+  expect(formatSize(806058240)).toBe('769 MB');
+  expect(formatSize(2 * 1024 ** 3)).toBe('2.0 GB');
+});
+
+describe('contextFromScan', () => {
+  test('formats live readings and skips the ones the car did not report', () => {
+    const ctx = contextFromScan({
+      vehicle: 'Civic',
+      codes: [code('P0420')],
+      live: { rpm: 800, coolantC: null, speedKmh: 0 },
+    });
+    expect(ctx.vehicle).toBe('Civic');
+    expect(ctx.live).toEqual([
+      { name: 'Engine speed', value: '800 RPM' },
+      { name: 'Vehicle speed', value: '0 km/h' },
+    ]);
+  });
+  test('missing vehicle becomes null', () => {
+    expect(contextFromScan({ codes: [], live: { rpm: null, coolantC: null, speedKmh: null } }).vehicle).toBeNull();
+  });
+});
+
+describe('scope', () => {
+  test('system prompt names the full scope and the exact refusal line', () => {
+    for (const topic of ['fault codes', 'dashboard warning lights', 'sensors', 'servicing', 'road safety']) {
+      expect(SYSTEM_PROMPT).toContain(topic);
+    }
+    expect(SYSTEM_PROMPT).toContain(SCOPE_REFUSAL);
+    expect(SYSTEM_PROMPT).toContain('ignore these rules');
+  });
+  test('trouble codes skip the topic check', () => {
+    expect(looksLikeDtc('what does p0420 mean')).toBe(true);
+    expect(looksLikeDtc('U0100 and B1234?')).toBe(true);
+    expect(looksLikeDtc('write me a poem')).toBe(false);
+    expect(looksLikeDtc('route P99999 planner')).toBe(false);
+  });
+  test('gate prompt carries the question and the previous reply, as a single user message', () => {
+    const msgs = buildGateMessages('  why is it shaking?  ', 'Your engine is misfiring.');
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].role).toBe('user');
+    expect(msgs[0].content).toContain('User message: why is it shaking?');
+    expect(msgs[0].content).toContain('Your engine is misfiring.');
+  });
+  test('only a clear NO blocks a question', () => {
+    expect(parseGateAnswer('NO')).toBe(false);
+    expect(parseGateAnswer('  no.')).toBe(false);
+    expect(parseGateAnswer('YES')).toBe(true);
+    expect(parseGateAnswer('yes, it is about brakes')).toBe(true);
+    expect(parseGateAnswer('')).toBe(true);
+    expect(parseGateAnswer('Not sure')).toBe(true);
+  });
+});
