@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { codeNote, codeTimeline } from '../obd/codeHistory';
 import { bySeverity } from '../obd/health';
 import { ScanResult } from '../obd/scanner';
-import { scanBelongsTo } from '../storage/scanStore';
+import { scansFor } from '../storage/scanStore';
 import { Vehicle, vehicleLabel } from '../storage/vehicleStore';
 import { Icon } from './icons';
 import { fonts, makeStyles, useTheme } from './theme';
@@ -20,7 +21,9 @@ export function HistoryScreen({ history, vehicles, onOpen, onGoHome }: Props) {
   // null shows every scan; otherwise only the chosen vehicle's.
   const [filterId, setFilterId] = useState<string | null>(null);
   const filter = vehicles.find((v) => v.id === filterId) ?? null;
-  const shown = filter ? history.filter((s) => scanBelongsTo(s, { id: filter.id, label: vehicleLabel(filter) })) : history;
+  const shown = filter ? scansFor(history, { id: filter.id, label: vehicleLabel(filter) }) : history;
+  // Codes are tracked per car, so only show them when the list is one car's scans.
+  const tracks = filter || vehicles.length <= 1 ? codeTimeline(shown) : [];
 
   if (history.length === 0) {
     return (
@@ -49,7 +52,7 @@ export function HistoryScreen({ history, vehicles, onOpen, onGoHome }: Props) {
         {vehicles.length > 1 && (
           <View style={styles.chips}>
             {[{ id: null, label: 'All vehicles' }, ...vehicles.map((v) => ({ id: v.id, label: vehicleLabel(v) ?? 'Unnamed' }))].map((o) => (
-              <Pressable
+              <Pressable hitSlop={2}
                 key={o.id ?? 'all'}
                 onPress={() => setFilterId(o.id)}
                 accessibilityRole="button"
@@ -62,8 +65,25 @@ export function HistoryScreen({ history, vehicles, onOpen, onGoHome }: Props) {
           </View>
         )}
 
+        {tracks.length > 0 && (
+          <View style={styles.panel}>
+            <Text style={styles.panelHead}>Code history</Text>
+            {tracks.map((t) => (
+              <View key={t.code} style={styles.track}>
+                <View style={[styles.dot, { backgroundColor: urgency[t.urgency].accent, opacity: t.status === 'gone' ? 0.35 : 1 }]} />
+                <View style={styles.rowMain}>
+                  <Text style={[styles.rowTitle, t.status === 'gone' && styles.goneText]}>
+                    {t.code} · {t.short_description}
+                  </Text>
+                  <Text style={styles.rowSub}>{codeNote(t)}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+
         <View style={styles.panel}>
-          {shown.length === 0 && <Text style={styles.muted}>No scans for this vehicle yet.</Text>}
+          {shown.length === 0 &&<Text style={styles.muted}>No scans for this vehicle yet.</Text>}
           {shown.map((scan) => (
             <Row key={scan.timestamp} scan={scan} onPress={() => onOpen(scan)} />
           ))}
@@ -111,25 +131,29 @@ const useStyles = makeStyles((t) => {
   return {
     scroll: { flexGrow: 1 },
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 10 },
-    overline: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4, color: c.muted },
+    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text },
     h2: { fontFamily: fonts.uiBold, fontSize: 24, letterSpacing: -0.8, color: c.text },
     muted: { fontFamily: fonts.ui, fontSize: 12, color: c.muted },
 
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-    chip: { borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+    chip: { borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, minHeight: 44, justifyContent: 'center' },
     chipOn: { backgroundColor: c.lime, borderColor: c.lime },
     chipText: { fontFamily: fonts.mono, fontSize: 11, color: c.text },
     chipTextOn: { color: c.onLime },
 
     panel: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 18, padding: 12, gap: 8, marginTop: 8, ...t.shadow },
+    panelHead: { fontFamily: fonts.uiBold, fontSize: 13, color: c.text, paddingHorizontal: 4 },
+    track: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.raised, borderRadius: 12, padding: 12 },
+    dot: { width: 10, height: 10, borderRadius: 5 },
+    goneText: { textDecorationLine: 'line-through', color: c.muted },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.raised, borderRadius: 12, padding: 12 },
     bubble: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
     rowMain: { flex: 1, gap: 2 },
     rowTitle: { fontFamily: fonts.uiBold, fontSize: 13, color: c.text },
     rowSub: { fontFamily: fonts.ui, fontSize: 11, color: c.muted },
     pill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
-    pillText: { fontFamily: fonts.mono, fontSize: 8, letterSpacing: 0.8 },
+    pillText: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.8 },
 
     empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
     bigBubble: { width: 64, height: 64, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },

@@ -15,6 +15,12 @@ interface Props {
   onOpenVehicles: () => void;
   onOpenLibrary: () => void;
   onOpenManageAi: () => void;
+  onOpenService: () => void;
+  onOpenHistory: () => void;
+  onOpenDocuments: () => void;
+  onOpenBattery: () => void;
+  onOpenBackup: () => void;
+  historyCount: number;
   onShareReport: () => void;
 }
 
@@ -25,7 +31,7 @@ const MODES: { key: ThemeMode; label: string }[] = [
 ];
 
 /** Menu of settings pages. Each row opens its own page, like the Code library. */
-export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, onOpenVehicles, onOpenLibrary, onOpenManageAi, onShareReport }: Props) {
+export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, onOpenVehicles, onOpenLibrary, onOpenManageAi, onOpenService, onOpenHistory, onOpenDocuments, onOpenBattery, onOpenBackup, historyCount, onShareReport }: Props) {
   const styles = useStyles();
   const { mode, setMode } = useTheme();
   const count = garage.vehicles.length;
@@ -51,15 +57,25 @@ export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, on
             sub={count === 0 ? 'Add your vehicle' : count === 1 ? (activeLabel ?? vehicleLabel(garage.vehicles[0]) ?? '1 vehicle') : `${count} vehicles · ${activeLabel ?? 'none active'}`}
             onPress={onOpenVehicles}
           />
+          <MenuRow
+            icon="clock"
+            title="Scan history"
+            sub={historyCount === 0 ? 'Every scan you run is saved here' : `${historyCount} ${historyCount === 1 ? 'scan' : 'scans'} · codes seen again and again`}
+            onPress={onOpenHistory}
+          />
+          <MenuRow icon="engine" title="Service log" sub="Oil, tyres, brakes and other jobs, with reminders" onPress={onOpenService} />
+          <MenuRow icon="file" title="Documents" sub="Photos of your RC, insurance and PUC papers" onPress={onOpenDocuments} />
+          <MenuRow icon="battery" title="Battery check" sub="Is it the battery or the charging? Test in a minute" onPress={onOpenBattery} />
           <MenuRow icon="book" title="Code library" sub="Fault codes and dashboard warning lights" onPress={onOpenLibrary} />
           <MenuRow icon="gauge" title="Manage AI" sub="Model download, storage and saved chats" onPress={onOpenManageAi} />
+          <MenuRow icon="backup" title="Backup and restore" sub="Save everything to a file, or move to a new phone" onPress={onOpenBackup} />
         </View>
 
         <View style={styles.appearance}>
           <Text style={styles.rowTitle}>Appearance</Text>
           <View style={styles.chips}>
             {MODES.map((m) => (
-              <Pressable
+              <Pressable hitSlop={2}
                 key={m.key}
                 onPress={() => setMode(m.key)}
                 accessibilityRole="button"
@@ -78,10 +94,10 @@ export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, on
             {lines} log lines of Bluetooth/WiFi traffic and scan steps. The report has no name, email, chassis or engine number.
           </Text>
           <View style={styles.chips}>
-            <Pressable onPress={onShareReport} accessibilityRole="button" style={[styles.chip, styles.chipOn]}>
+            <Pressable hitSlop={2} onPress={onShareReport} accessibilityRole="button" style={[styles.chip, styles.chipOn]}>
               <Text style={[styles.chipText, styles.chipTextOn]}>Share report</Text>
             </Pressable>
-            <Pressable
+            <Pressable hitSlop={2}
               onPress={() => clearLog().then(() => refresh((n) => n + 1))}
               accessibilityRole="button"
               style={styles.chip}
@@ -107,7 +123,7 @@ function MenuRow({ icon, title, sub, onPress }: { icon: IconName; title: string;
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.rowTitle}>{title}</Text>
-        <Text style={styles.rowSub} numberOfLines={1}>
+        <Text style={styles.rowSub} numberOfLines={2}>
           {sub}
         </Text>
       </View>
@@ -121,7 +137,7 @@ const useStyles = makeStyles((t) => {
   return {
     scroll: { flexGrow: 1 },
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 14 },
-    overline: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4, color: c.muted },
+    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text, marginBottom: 6 },
 
     group: { gap: 10 },
@@ -132,7 +148,7 @@ const useStyles = makeStyles((t) => {
 
     appearance: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 16, padding: 14, gap: 12 },
     chips: { flexDirection: 'row', gap: 8 },
-    chip: { flex: 1, alignItems: 'center', borderWidth: 1, borderColor: c.line, backgroundColor: c.raised, borderRadius: 999, paddingVertical: 9 },
+    chip: { flex: 1, alignItems: 'center', borderWidth: 1, borderColor: c.line, backgroundColor: c.raised, borderRadius: 999, paddingVertical: 9, minHeight: 44, justifyContent: 'center' },
     chipOn: { backgroundColor: c.lime, borderColor: c.lime },
     chipText: { fontFamily: fonts.mono, fontSize: 11, color: c.text },
     chipTextOn: { color: c.onLime },

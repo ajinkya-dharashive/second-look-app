@@ -3,6 +3,10 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 export type IconName =
   | 'activity'
   | 'arrow'
+  | 'backup'
+  | 'battery'
+  | 'calendar'
+  | 'file'
   | 'back'
   | 'book'
   | 'car'
@@ -107,6 +111,29 @@ function paths(name: IconName, color: string) {
       );
     case 'wifi':
       return <Path d="M4 9a12 12 0 0 1 16 0M7 12a8 8 0 0 1 10 0M10 15a4 4 0 0 1 4 0M12 19h.01" />;
+    case 'backup':
+      return <Path d="M12 3v12M7 10l5 5 5-5M4 19h16" />;
+    case 'battery':
+      return (
+        <>
+          <Rect x={2.5} y={7} width={16} height={10} rx={2} />
+          <Path d="M21.5 10.5v3M8 12h5M10.5 9.5v5" />
+        </>
+      );
+    case 'calendar':
+      return (
+        <>
+          <Rect x={3.5} y={5} width={17} height={15.5} rx={2.5} />
+          <Path d="M3.5 10h17M8 3v4M16 3v4" />
+        </>
+      );
+    case 'file':
+      return (
+        <>
+          <Path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+          <Path d="M14 3v5h5M9 13h6M9 17h6" />
+        </>
+      );
   }
 }
 

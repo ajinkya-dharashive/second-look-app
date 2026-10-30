@@ -143,9 +143,11 @@ Three additions beyond the first Phase 1 build, aimed at making the app flexible
 
 | Area | State |
 | --- | --- |
-| Parser, simulator, DTC database, scan flow, history, library, settings | Done; 405 automated tests and the type-check pass |
+| Parser, simulator, DTC database, scan flow, history, library, settings | Done; 507 automated tests and the type-check pass |
 | Offline AI assistant, Manage AI, saved chats | Built; on an iPhone the model downloaded, loaded and answered, and saved chats were reported working. Not yet tried on Android |
 | Larger code library (9,533 codes), plain-words scan steps, trust notes, maker-specific code message | Built and tested against the real database file; not yet seen on the phone, because the iPhone was offline when the build was due |
+| Phase 3, Slice 1: "what should I do now?" verdict, code history, service log with reminders | Built and tested (507 tests); checked in the browser build with seeded scans, jobs and a bill photo. Not yet seen on a phone. Taking a photo, the camera permission and the date reminders as phone notifications are unchecked (they need a new native build) |
+| Phase 3, Slice 2: backup and restore, documents photos, tyre and battery age, battery check, freeze-frame and pending codes | Built and tested (548 tests); checked in the browser build (scan with freeze frame and pending code, three-reading battery check, parts age, documents screen, restore from a backup file). Not yet seen on a phone: the share sheet and file picker, camera, and whether real cars answer the freeze-frame, pending-code and voltage requests (they need new native modules and a real car) |
 | iPhone build | Builds and installs with a free Apple team (expires after 7 days). Layout fix for the notch is in the latest code; needs a look on the phone |
 | Multiple vehicles and dark mode | Done; verified in Chrome (add, switch, history filter, renewals across vehicles, theme switch) |
 | App icon, splash screen, favicon | Done from the Second Look logo; Done from the Second Look logo; confirmed in the Oct 29 build (launcher name and icon, in-app logo) |
@@ -184,4 +186,74 @@ Not done, in rough order of importance:
 4. **Confirm a renewal notification actually fires**, and check the shared diagnostic report on a phone.
 5. **Have someone who knows cars review the ratings**, starting with Critical and Low.
 6. **Release chores:** check the name "Second Look" on the App Store, Google Play and trademark searches; a paid Apple developer account for builds that last longer than 7 days.
-7. **Deferred ideas:** "questions to ask your mechanic" for each code, trend charts over time, battery voltage and service reminders, live-data graphs, accounts and sync, Classic Bluetooth (Android only), and manufacturer-specific codes if a licensed source is ever found.
+7. **Deferred ideas:** accounts and sync, Classic Bluetooth (Android only), and manufacturer-specific codes if a licensed source is ever found. The other earlier ideas (mechanic questions, trends over time, battery voltage, service reminders, live-data graphs) now sit in the Phase 3 proposal below.
+
+## Phase 3 proposal: vehicle management and smarter diagnostics
+
+Status: Slice 1 built (see Build status); Slices 2 and 3 proposed, not started. Scope rule: everything stays about owning, maintaining and diagnosing a vehicle. It works offline, keeps data on the phone, and explains things in plain words (see the plain-words rule above).
+
+### Slice 1 (built)
+
+These build on data the app already stores, so they carry the least risk.
+
+- **Vehicle health history.** Show each vehicle's scans as a timeline and mark each code as new, recurring or gone. Example: "P0420 first seen 12 Oct, gone 20 Oct, back today". Recurring codes are the most useful thing to tell a mechanic.
+- **"What should I do now?" card.** After a scan, one plain verdict: safe to drive, drive carefully to a workshop, or stop now, with the reason. It comes from the worst urgency found and is labelled as an estimate, as the ratings are.
+- **Service log and reminders.** Record oil, tyres, brakes, battery and similar jobs, with date, kilometres and cost. Remind by date or distance, reusing the renewal reminder system (Home card plus phone notification).
+
+### Slice 2
+
+- **Freeze-frame data.** Read what the engine was doing when a code was stored, and explain it in plain words.
+- **Readiness check.** A pass or fail list of the emissions self-tests, shown as "ready for the inspection test".
+- **Battery and charging check.** Battery voltage at rest and with the engine running, to flag a weak battery or alternator.
+- **Share with a mechanic.** A one-page summary (codes, readings, history, assistant notes), built on the existing shareable report.
+- **Questions to ask your mechanic**, per code.
+
+### Slice 3 (needs a real-car test first)
+
+- **Live dashboard** with readings that update (engine speed, temperature, speed, battery voltage, fuel trims) and a short record-and-replay for a test drive. How well it works depends on the adapter's speed, which is not yet known.
+- **Fuel and odometer log** with fuel economy and cost per kilometre.
+- **Repair cost range** per code, labelled as a rough estimate.
+
+### Assistant additions
+
+- Let the assistant read the vehicle's scan history and service log, so it can say when the last oil change was.
+- Quick questions: "Is it safe to drive?" and "What should I tell the mechanic?"
+
+### Out of scope for Phase 3
+
+- Coding, tuning or changing any setting in the car: it carries real risk.
+- Accounts, cloud sync and social features: they bring privacy and support duties that do not fit an offline app.
+
+### Decisions made for Slice 1
+
+- Bottom navigation has three buttons: Ask AI, Home (centre) and Settings. Scan history moved into Settings; the Service log has a Home row that is always visible, and the Code library opens on Dashboard lights.
+- Each service job can hold up to 3 bill photos (take one with the camera or choose one from the library). They are copied into the app's own storage, shown as thumbnails on the job, deleted with the job or its vehicle, never included in the shared report and never uploaded. This adds the `expo-image-picker` native module, so it needs a new phone build.
+- Service reminders work by date and by distance. The owner types the odometer (in Vehicle details, or when logging a job); a job logged at a higher reading raises it. A distance reminder shows on Home 500 km before the job is due; only date reminders are sent as phone notifications, because a distance cannot be scheduled.
+- The health score follows the verdict: a Critical code caps it at 40, a Moderate code at 80, so the two never disagree.
+- Deleting a vehicle also deletes its service log (past scans stay in History, as before).
+
+- The registration number (number plate) is required to save the vehicle form, and is the first field when adding a vehicle. Vehicles saved earlier keep working everywhere; Home shows "Add registration number" under their name until it is added. It is shown on Home and in the vehicle lists, and is left out of the shared report.
+- Fines, pollution certificate and FASTag are **shortcuts, not live lookups**. A Checks card in Vehicle details copies the number and opens the official Parivahan e-challan and PUC sites (both ask for a captcha, so the owner completes it); FASTag has no single official page because the balance is held by the issuing bank, so that row only copies the number. The owner can note what they found (FASTag balance, fines or no fines) with the date; nothing is fetched. A real lookup would need a paid provider and a small server of ours, and would send the number off the phone, so it is a separate, opt-in phase if wanted.
+- Home shows only what needs action: the red "Service due" card appears only when a job is due or overdue, each row has an X to dismiss it (it comes back if it becomes overdue or a newer job replaces it), and the Service log has no permanent row on Home (it lives in Settings).
+
+### Slice 2 (built)
+
+- **Backup and restore** (Settings): one JSON file holding vehicles, scans, service log, documents, profile, saved chats and the photo files. It is saved through the phone's share sheet (Files, Drive, email to self) and restored by choosing the file; the app shows what is inside and asks before replacing everything. A damaged, newer or foreign file changes nothing. The AI model is not included (download it again). The file contains the name and email, so the screen says to keep it private. Adds `expo-sharing` and `expo-document-picker` (native).
+- **Documents** (Settings): up to 4 photos each for RC, insurance, PUC certificate and other papers, per vehicle, stored like bill photos and deleted with the vehicle. It says a photo is a handy copy, not a replacement where the law asks for the original.
+- **Tyre and battery age**: shown in the Service log from the date of the newest Tyres and Battery job ("5 years 3 months old"); flagged as ageing at 4 years for tyres and 3 for a battery, and getting old at 5 and 4. Tyres now suggest a next-due date 5 years out as well as 40,000 km, so the existing date reminder covers tyre age.
+- **Battery check** (Settings): three voltage readings (engine off, idling, revved) from the adapter's voltmeter, falling back to the car's own reading. A healthy battery rests at 12.4 V or more; charging should be 13.5 to 14.8 V. The result says "weak battery" or "charging fault" in plain words. Readings are not saved. Each reading opens its own connection because starting the engine can drop the link.
+- **Freeze frame and pending codes** (scan results): pending codes (Mode 07) appear as "Possible problems building up", which do not affect the score. The freeze frame (Mode 02) for the first stored code shows engine speed, temperature, speed, load and fuel trims, with a note when a trim is far from zero. These extra requests have a short timeout and any failure just leaves the section out, so they cannot make a scan fail.
+
+### Design rules for iPhone and Android (one design, the stricter rule of both)
+
+- Text never goes below 11 pt (iOS minimum and Material's smallest label size); helper text is 12 or more. Text scales with the phone's font-size setting, and long lines may wrap rather than truncate.
+- Contrast of at least 4.5:1 for text in both light and dark (light palette: muted `#5d6056`, danger `#b9421a`, urgency text colours darker than their fills). The pale accent colours are for icons and fills, never text.
+- Every control has a hit area of at least 48 by 48 (iOS asks 44, Material 48): small icons get extra `hitSlop`, chips are 44 tall plus slop.
+- Native pickers and share sheets are used on each platform (date picker sheet on iPhone, system dialog on Android); back is the left-edge swipe on iPhone and the system back on Android.
+- Motion is optional: the scan progress bar stands still when Reduce Motion (iPhone) or Remove animations (Android) is on.
+- The AI assistant says it can be wrong and is not a mechanic.
+
+### Open questions
+
+- Not yet checked on a real car: many cars skip freeze frames or the adapter's voltage request, and some adapters are slower than the simulator.
+- Slice 1 has not been tried on a phone. Worth checking: the wording of the verdict card, the suggested next dates and distances per job type, and the Service due card on Home.

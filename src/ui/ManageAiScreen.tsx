@@ -115,10 +115,10 @@ const useStyles = makeStyles((t) => {
   return {
     scroll: { flexGrow: 1 },
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 14 },
-    overline: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4, color: c.muted },
+    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text, marginBottom: 6 },
     card: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },
-    cardTitle: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.2, color: c.muted },
+    cardTitle: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.2, color: c.muted },
     name: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
     sub: { fontFamily: fonts.ui, fontSize: 12, color: c.muted },
     track: { height: 8, borderRadius: 999, backgroundColor: c.raised, overflow: 'hidden' },

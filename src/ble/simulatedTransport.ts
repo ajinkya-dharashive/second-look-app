@@ -9,6 +9,10 @@ export type SimScenario =
   | 'dropsMidScan' // link drops on Mode 03
   | 'initFails'; // init never returns OK
 
+// Each battery check opens a new simulated link, so the three readings of a check (engine off, idling, revved) step through these.
+const SIM_VOLTAGES = [12.5, 14.2, 14.4];
+let voltageReads = 0;
+
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export class SimulatedTransport implements ObdTransport {
@@ -48,6 +52,8 @@ export class SimulatedTransport implements ObdTransport {
       throw new TransportError('connection lost');
     }
 
+    if (cmd === 'ATRV' && this.scenario !== 'initFails') return `${SIM_VOLTAGES[voltageReads++ % SIM_VOLTAGES.length].toFixed(1)}V`;
+
     if (cmd.startsWith('AT')) {
       if (this.scenario === 'initFails') return '?';
       return cmd === 'ATZ' ? 'ELM327 v1.5' : 'OK';
@@ -59,12 +65,46 @@ export class SimulatedTransport implements ObdTransport {
       case '04':
         this.cleared = true;
         return '44';
+      case '07':
+        return this.mode07();
+      case '0202': // the code that caused the freeze frame
+        return this.hasCodes() ? '42 02 00 01 71' : 'NO DATA';
+      case '020C00':
+        return this.hasCodes() ? '42 0C 00 21 80' : 'NO DATA';
+      case '020500':
+        return this.hasCodes() ? '42 05 00 80' : 'NO DATA';
+      case '020D00':
+        return this.hasCodes() ? '42 0D 00 36' : 'NO DATA';
+      case '020400': // 40 % load
+        return this.hasCodes() ? '42 04 00 66' : 'NO DATA';
+      case '020600': // +9.4 % short-term trim
+        return this.hasCodes() ? '42 06 00 8C' : 'NO DATA';
+      case '020700': // -3.1 % long-term trim
+        return this.hasCodes() ? '42 07 00 7C' : 'NO DATA';
       case '010C': // 2,144 rpm
         return '41 0C 21 80';
       case '0105': // 88 C
         return '41 05 80';
       case '010D': // 54 km/h
         return '41 0D 36';
+      default:
+        return 'NO DATA';
+    }
+  }
+
+  private hasCodes(): boolean {
+    return !this.cleared && (this.scenario === 'twoCodes' || this.scenario === 'multiFrame');
+  }
+
+  /** Pending codes: one the car has seen but not confirmed (P0420). */
+  private mode07(): string {
+    if (this.cleared) return '47 00 00 00 00 00 00';
+    switch (this.scenario) {
+      case 'twoCodes':
+      case 'multiFrame':
+        return '47 04 20 00 00 00 00';
+      case 'noCodes':
+        return '47 00 00 00 00 00 00';
       default:
         return 'NO DATA';
     }

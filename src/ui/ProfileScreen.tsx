@@ -40,7 +40,7 @@ export function ProfileScreen({ profile, onSave }: Props) {
         <View style={styles.card}>
           <Field label="NAME" value={draft.name} onChangeText={set('name')} placeholder="Your name" autoCapitalize="words" />
           <Field
-            label="EMAIL (OPTIONAL)"
+            label="EMAIL"
             value={draft.email}
             onChangeText={set('email')}
             placeholder="you@example.com"
@@ -72,14 +72,14 @@ const useStyles = makeStyles((t) => {
   return {
     scroll: { flexGrow: 1 },
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 14 },
-    overline: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4, color: c.muted },
+    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text, marginBottom: 6 },
 
     summary: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: c.ink, borderRadius: 18, padding: 18, ...t.shadow },
     avatar: { width: 46, height: 46, borderRadius: 12, backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' },
     avatarText: { fontFamily: fonts.uiBold, fontSize: 16, color: c.onLime },
     summaryTitle: { fontFamily: fonts.uiBold, fontSize: 18, letterSpacing: -0.4, color: c.onInk },
-    summarySub: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 0.6, color: '#9ca094', marginTop: 3 },
+    summarySub: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.6, color: '#9ca094', marginTop: 3 },
 
     card: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 18, padding: 16, gap: 14, ...t.shadow },
     save: { backgroundColor: c.lime, borderRadius: 11, minHeight: 50, alignItems: 'center', justifyContent: 'center' },

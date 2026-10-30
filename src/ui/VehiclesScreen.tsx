@@ -69,7 +69,7 @@ const useStyles = makeStyles((t) => {
   return {
     scroll: { flexGrow: 1 },
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 14 },
-    overline: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4, color: c.muted },
+    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text, marginBottom: 6 },
     empty: { fontFamily: fonts.ui, fontSize: 13, lineHeight: 20, color: c.muted },
 
@@ -78,9 +78,9 @@ const useStyles = makeStyles((t) => {
     row: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
     icon: { width: 44, height: 44, borderRadius: 11, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
     title: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
-    sub: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 0.4, color: c.muted, marginTop: 3 },
+    sub: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.4, color: c.muted, marginTop: 3 },
     pill: { backgroundColor: c.lime, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
-    pillText: { fontFamily: fonts.mono, fontSize: 8, letterSpacing: 0.8, color: c.onLime },
+    pillText: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.8, color: c.onLime },
     useBtn: { borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 11, alignItems: 'center' },
     useText: { fontFamily: fonts.uiBold, fontSize: 12, color: c.text },
 

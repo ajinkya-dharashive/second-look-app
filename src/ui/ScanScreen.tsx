@@ -7,6 +7,8 @@ import { codeCount, DtcEntry } from '../dtc/dtcDatabase';
 import { SCAN_STEPS, ScanStepId, stepInfo, stepState } from '../obd/scanSteps';
 import { bySeverity } from '../obd/health';
 import { describeExpiry, formatDate } from '../reminders/expiry';
+import { dismissKey, ServiceDue } from '../service/serviceLog';
+import { useReduceMotion } from './useReduceMotion';
 import { VehicleDue } from '../storage/garage';
 import { DtcModal } from './DtcModal';
 import { ScanResult } from '../obd/scanner';
@@ -102,6 +104,11 @@ interface Props {
   onFindAdapters: () => void;
   onSelectAdapter: (id: string) => void;
   onAskAi: (entry: DtcEntry) => void;
+  /** Service jobs due or coming up for the active vehicle. */
+  serviceDue: ServiceDue[];
+  /** Hides one due row from Home (the Service log page still lists it). */
+  onDismissService: (key: string) => void;
+  onServicePress: () => void;
 }
 
 export function ScanScreen({
@@ -133,6 +140,9 @@ export function ScanScreen({
   onFindAdapters,
   onSelectAdapter,
   onAskAi,
+  serviceDue,
+  onDismissService,
+  onServicePress,
 }: Props) {
   const styles = useStyles();
   const { colors, urgency, scheme } = useTheme();
@@ -140,15 +150,22 @@ export function ScanScreen({
   const [selected, setSelected] = useState<DtcEntry | null>(null);
   const progress = useRef(new Animated.Value(0)).current;
 
+  const reduceMotion = useReduceMotion();
+
   useEffect(() => {
     if (!scanning) return;
+    // With Reduce Motion on, the bar sits still instead of sweeping across.
+    if (reduceMotion) {
+      progress.setValue(0.4);
+      return;
+    }
     progress.setValue(0);
     const loop = Animated.loop(
       Animated.timing(progress, { toValue: 1, duration: 1600, easing: Easing.inOut(Easing.ease), useNativeDriver: false }),
     );
     loop.start();
     return () => loop.stop();
-  }, [scanning, progress]);
+  }, [scanning, progress, reduceMotion]);
 
   const barLeft = progress.interpolate({ inputRange: [0, 1], outputRange: ['-35%', '100%'] });
 
@@ -196,6 +213,37 @@ export function ScanScreen({
                     <Text style={[styles.pillText, { color: u.fg }]}>{r.status === 'expired' ? 'EXPIRED' : 'DUE SOON'}</Text>
                   </View>
                 </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        {serviceDue.length > 0 && (
+          <View style={styles.attention}>
+            <View>
+              <Text style={styles.overline}>SERVICE</Text>
+              <Text style={styles.h2}>Service due</Text>
+            </View>
+            {serviceDue.map((d) => {
+              const u = urgency[d.status === 'overdue' ? 'Critical' : 'Moderate'];
+              return (
+                <View key={d.entry.id} style={styles.faultRow}>
+                  <Pressable onPress={onServicePress} accessibilityRole="button" style={styles.dueMain}>
+                    <View style={[styles.faultIcon, { backgroundColor: u.bg }]}>
+                      <Icon name="clock" size={20} color={u.accent} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.faultTitle}>{d.label}</Text>
+                      <Text style={styles.faultSub}>{d.detail}</Text>
+                    </View>
+                    <View style={[styles.pill, { backgroundColor: u.bg }]}>
+                      <Text style={[styles.pillText, { color: u.fg }]}>{d.status === 'overdue' ? 'OVERDUE' : 'DUE SOON'}</Text>
+                    </View>
+                  </Pressable>
+                  <Pressable onPress={() => onDismissService(dismissKey(d))} accessibilityRole="button" accessibilityLabel="Dismiss reminder" hitSlop={16}>
+                    <Icon name="close" size={16} color={colors.muted} />
+                  </Pressable>
+                </View>
               );
             })}
           </View>
@@ -294,7 +342,7 @@ export function ScanScreen({
                       <Icon name="warning" size={20} color={u.accent} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.faultCode, { color: u.accent }]}>{c.code}</Text>
+                      <Text style={[styles.faultCode, { color: u.fg }]}>{c.code}</Text>
                       <Text style={styles.faultTitle} numberOfLines={1}>
                         {c.short_description}
                       </Text>
@@ -330,7 +378,7 @@ export function ScanScreen({
           {adaptersSupported && (
             <View style={styles.chips}>
               {(['bluetooth', 'wifi', 'simulator'] as const).map((m) => (
-                <Pressable
+                <Pressable hitSlop={2}
                   key={m}
                   onPress={() => onMode(m)}
                   disabled={scanning}
@@ -349,7 +397,7 @@ export function ScanScreen({
               <Text style={styles.overline}>SIMULATOR</Text>
               <View style={styles.chips}>
                 {SCENARIOS.map((s) => (
-                  <Pressable
+                  <Pressable hitSlop={2}
                     key={s.key}
                     onPress={() => onScenario(s.key)}
                     disabled={scanning}
@@ -424,7 +472,7 @@ const useStyles = makeStyles((t) => {
   return {
     scroll: { flexGrow: 1 },
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 14 },
-    overline: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4, color: c.muted },
+    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text, marginBottom: 6 },
 
     hero: { backgroundColor: c.lime, borderRadius: 18, padding: 26, ...t.shadow },
@@ -434,8 +482,8 @@ const useStyles = makeStyles((t) => {
     connection: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: c.onLime },
     dotLive: { boxShadow: '0 0 0 5px rgba(23,25,21,0.12)' },
-    connectionText: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 0.9, textTransform: 'uppercase', color: c.onLime },
-    heroOverline: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4, color: '#626b37', marginTop: 34 },
+    connectionText: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.9, textTransform: 'uppercase', color: c.onLime },
+    heroOverline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: '#626b37', marginTop: 34 },
     heroTitle: { fontFamily: fonts.uiBold, fontSize: 28, lineHeight: 32, letterSpacing: -1, color: c.onLime, marginTop: 7, maxWidth: 280 },
     heroCopy: { fontFamily: fonts.ui, fontSize: 13, lineHeight: 21, color: '#555b35', marginTop: 12, maxWidth: 300 },
     steps: { marginTop: 18, gap: 10 },
@@ -461,27 +509,28 @@ const useStyles = makeStyles((t) => {
     librarySub: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18, color: c.muted, marginTop: 2 },
     vehicleChip: { ...card, flexDirection: 'row', alignItems: 'center', gap: 11, borderRadius: 12, padding: 8, paddingRight: 12 },
     vehicleIcon: { width: 38, height: 34, borderRadius: 9, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
+    dueMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
     vehicleName: { fontFamily: fonts.uiBold, fontSize: 12, color: c.text },
-    vehicleId: { fontFamily: fonts.mono, fontSize: 9, color: c.muted, marginTop: 2 },
+    vehicleId: { fontFamily: fonts.mono, fontSize: 11, color: c.muted, marginTop: 2 },
 
     metrics: { gap: 10 },
     metric: { ...card, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, ...t.shadow },
     metricIcon: { width: 42, height: 42, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-    metricLabel: { fontFamily: fonts.mono, fontSize: 9, letterSpacing: 1.2, color: c.muted },
+    metricLabel: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.2, color: c.muted },
     metricValue: { fontFamily: fonts.uiBold, fontSize: 21, letterSpacing: -0.8, color: c.text, marginTop: 2 },
     metricUnit: { fontFamily: fonts.ui, fontSize: 11, letterSpacing: 0, color: c.muted },
 
     attention: { ...card, padding: 16, gap: 10, ...t.shadow },
     attentionHead: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 4 },
     count: { backgroundColor: t.urgency.Critical.bg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
-    countText: { fontFamily: fonts.mono, fontSize: 9, letterSpacing: 0.8, color: t.urgency.Critical.fg },
+    countText: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.8, color: t.urgency.Critical.fg },
     faultRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.raised, borderRadius: 12, padding: 12 },
     faultIcon: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
     faultCode: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1 },
     faultTitle: { fontFamily: fonts.uiBold, fontSize: 13, color: c.text, marginTop: 2 },
     faultSub: { fontFamily: fonts.ui, fontSize: 11, color: c.muted, marginTop: 2 },
     pill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
-    pillText: { fontFamily: fonts.mono, fontSize: 8, letterSpacing: 0.8 },
+    pillText: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.8 },
     more: { fontFamily: fonts.uiBold, fontSize: 12, color: c.text, textAlign: 'center', paddingTop: 2 },
 
     findBtn: { borderColor: c.text, borderWidth: 1, borderRadius: 11, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
@@ -491,7 +540,7 @@ const useStyles = makeStyles((t) => {
 
     sim: { marginTop: 10, gap: 10, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 16 },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    chip: { borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+    chip: { borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, minHeight: 44, justifyContent: 'center' },
     chipOn: { backgroundColor: c.lime, borderColor: c.lime },
     chipText: { fontFamily: fonts.mono, fontSize: 11, color: c.text },
     chipTextOn: { color: c.onLime },

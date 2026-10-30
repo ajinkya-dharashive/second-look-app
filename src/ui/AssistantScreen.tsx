@@ -133,6 +133,8 @@ export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChat
               </Pressable>
             </View>
 
+            <Text style={styles.caveat}>Offline helper. It can be wrong, so have serious faults checked by a mechanic.</Text>
+
             {phase !== 'ready' && (
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>{model.label}</Text>
@@ -221,13 +223,14 @@ const useStyles = makeStyles((t) => {
   return {
     scroll: { flexGrow: 1 },
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 12 },
-    overline: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4, color: c.muted },
+    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text, marginBottom: 6 },
     titleRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
     chatsBtn: { borderColor: c.line, borderWidth: 1, backgroundColor: c.raised, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 16, marginBottom: 8 },
     newBtn: { width: 40, height: 40, borderRadius: 20, borderColor: c.line, borderWidth: 1, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
     newBtnText: { fontFamily: fonts.uiBold, fontSize: 22, lineHeight: 24, color: c.text },
     chatsBtnText: { fontFamily: fonts.mono, fontSize: 12, color: c.text },
+    caveat: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18, color: c.muted },
     card: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 16, padding: 14, gap: 12 },
     cardTitle: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
     cardSub: { fontFamily: fonts.ui, fontSize: 12, color: c.muted },

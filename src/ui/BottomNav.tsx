@@ -4,12 +4,11 @@ import { Icon, IconName } from './icons';
 import { fonts, makeStyles, useTheme } from './theme';
 
 // 'scan' is the Home tab; it sits in the center.
-export type Tab = 'history' | 'scan' | 'assistant' | 'settings';
+export type Tab = 'assistant' | 'scan' | 'settings';
 
 const ITEMS: { key: Tab; label: string; icon: IconName }[] = [
-  { key: 'history', label: 'History', icon: 'clock' },
-  { key: 'scan', label: 'Home', icon: 'home' },
   { key: 'assistant', label: 'Ask AI', icon: 'spark' },
+  { key: 'scan', label: 'Home', icon: 'home' },
   { key: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
@@ -69,7 +68,7 @@ const useStyles = makeStyles((t) => {
     iconBox: { height: 34, alignItems: 'center', justifyContent: 'center' },
     centerBtn: { width: 50, height: 34, borderRadius: 12, backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' },
     centerBtnIdle: { opacity: 0.8 },
-    label: { fontFamily: fonts.ui, fontSize: 10, color: '#a9aca2' },
+    label: { fontFamily: fonts.ui, fontSize: 11, color: '#a9aca2' },
     labelOn: { color: c.onInk },
   } as const;
 });

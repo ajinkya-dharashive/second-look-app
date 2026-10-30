@@ -23,7 +23,8 @@ import appJson from './app.json';
 import { getLog, log, startLogging } from './src/log/logger';
 import { buildReport } from './src/log/report';
 import { deviceSummary, shareReport } from './src/log/share';
-import { clearCodes, runScan, ScanError, ScanResult } from './src/obd/scanner';
+import { clearCodes, readBatteryVoltage, runScan, ScanError, ScanResult } from './src/obd/scanner';
+import { codeTimeline } from './src/obd/codeHistory';
 import { ScanStepId } from './src/obd/scanSteps';
 import {
   activeVehicle,
@@ -36,13 +37,18 @@ import {
   setActive,
   upsertVehicle,
 } from './src/storage/garage';
-import { claimUnassigned, latestScan, loadHistory, saveHistory, withScan } from './src/storage/scanStore';
-import { newVehicle, Vehicle, vehicleLabel } from './src/storage/vehicleStore';
+import { claimUnassigned, latestScan, loadHistory, saveHistory, scansUpTo, withScan } from './src/storage/scanStore';
+import { newVehicle, Vehicle, vehicleIdLine, vehicleLabel } from './src/storage/vehicleStore';
 import { BottomNav, Tab } from './src/ui/BottomNav';
 import { Header } from './src/ui/Header';
 import { HistoryScreen } from './src/ui/HistoryScreen';
 import { ResultsScreen } from './src/ui/ResultsScreen';
 import { ScanScreen } from './src/ui/ScanScreen';
+import { useEdgeSwipeBack } from './src/ui/useEdgeSwipeBack';
+import { ServiceScreen } from './src/ui/ServiceScreen';
+import { BackupScreen } from './src/ui/BackupScreen';
+import { BatteryScreen, VoltageRead } from './src/ui/BatteryScreen';
+import { DocumentsScreen } from './src/ui/DocumentsScreen';
 import { ThemeProvider, useTheme } from './src/ui/theme';
 import { baseChatId, codeChatId, GENERAL_CHAT_ID, parseChatId, SavedChat, scanChatId } from './src/ai/chatHistory';
 import { ChatContext, contextFromScan } from './src/ai/prompt';
@@ -58,10 +64,15 @@ import { VehiclePicker } from './src/ui/VehiclePicker';
 import { VehicleScreen } from './src/ui/VehicleScreen';
 import { VehiclesScreen } from './src/ui/VehiclesScreen';
 import { EMPTY_PROFILE, firstName, loadProfile, Profile, saveProfile } from './src/storage/profileStore';
-import { syncExpiryReminders } from './src/reminders/notifications';
+import { syncExpiryReminders, syncServiceReminders } from './src/reminders/notifications';
+import { dueServices, parseKm, ServiceEntry, visibleDue, withOdometer } from './src/service/serviceLog';
+import { deleteBillPhotos } from './src/service/billPhotos';
+import { loadDocuments, saveDocuments } from './src/storage/documentStore';
+import { addDocPhoto, DocKind, removeDocPhoto, removeVehicleDocs, vehicleDocPhotos, VehicleDocs } from './src/vehicle/documents';
+import { addEntry, entriesFor, loadDismissed, loadService, photosOf, removeEntry, removeVehicleEntries, saveDismissed, saveService } from './src/storage/serviceStore';
 
-// The three tabs, plus pages opened from them. Back from a page returns to the tab it was opened from.
-type Page = 'detail' | 'library' | 'profile' | 'vehicles' | 'vehicle' | 'manageAi' | 'chats';
+// The three tabs (Ask AI, Home, Settings), plus pages opened from them (History is a page under Settings). Back from a page returns to the tab it was opened from.
+type Page = 'detail' | 'library' | 'profile' | 'vehicles' | 'vehicle' | 'manageAi' | 'chats' | 'serviceLog' | 'history' | 'documents' | 'battery' | 'backup';
 type Screen = Tab | Page;
 
 const NO_CONTEXT: ChatContext = { codes: [], live: [] };
@@ -118,6 +129,8 @@ function AppContent() {
   const [detailError, setDetailError] = useState<string | null>(null);
   // Which tab a detail/library page was opened from; Back returns there.
   const [backTo, setBackTo] = useState<Tab>('scan');
+  // True when the scan on the detail page was opened from the History page, so Back returns there.
+  const [detailViaHistory, setDetailViaHistory] = useState(false);
 
   const [mode, setMode] = useState<ConnMode>(ADAPTERS_SUPPORTED ? 'bluetooth' : 'simulator');
   const [adapters, setAdapters] = useState<AdapterInfo[]>([]);
@@ -128,6 +141,10 @@ function AppContent() {
   const wifi = parseWifiAddress(wifiAddress);
 
   const [garage, setGarage] = useState<Garage>(EMPTY_GARAGE);
+  const [service, setService] = useState<ServiceEntry[]>([]);
+  const [docs, setDocs] = useState<VehicleDocs>({});
+  // Home 'Service due' rows the owner has dismissed.
+  const [dismissed, setDismissed] = useState<string[]>([]);
   // The vehicle on the edit page (a copy of a saved one, or a blank new one), and whether Back returns to the list.
   const [editing, setEditing] = useState<Vehicle | null>(null);
   const [editedViaList, setEditedViaList] = useState(false);
@@ -138,8 +155,8 @@ function AppContent() {
   const activeRef = active ? { id: active.id, label: vehicleLabel(active) } : null;
   const latest = latestScan(history, activeRef);
 
-  useEffect(() => {
-    startLogging().then(() => log('app', `---- launched: v${appJson.expo.version}, ${deviceSummary()} ----`));
+  /** Reads everything saved on the phone into state. Runs at launch, and again after a backup is restored. */
+  function loadAll() {
     loadHistory().then((h) => {
       historyRef.current = h;
       setHistory(h);
@@ -148,8 +165,19 @@ function AppContent() {
       setGarage(g);
       // Re-sync on every launch so reminders survive reinstalls of the schedule; never prompts here.
       syncExpiryReminders(g.vehicles, { askPermission: false });
+      loadService().then((entries) => {
+        setService(entries);
+        syncServiceReminders(entries, g.vehicles, { askPermission: false });
+      });
     });
+    loadDismissed().then(setDismissed);
+    loadDocuments().then(setDocs);
     loadProfile().then(setProfile);
+  }
+
+  useEffect(() => {
+    startLogging().then(() => log('app', `---- launched: v${appJson.expo.version}, ${deviceSummary()} ----`));
+    loadAll();
     AsyncStorage.getItem(WIFI_KEY)
       .then((v) => v && setWifiAddress(v))
       .catch(() => {});
@@ -166,7 +194,8 @@ function AppContent() {
     return new SimulatedTransport(scenario);
   };
 
-  function openDetail(scan: ScanResult | null, error: string | null, from: Tab) {
+  function openDetail(scan: ScanResult | null, error: string | null, from: Tab, viaHistory = false) {
+    setDetailViaHistory(viaHistory);
     setDetail(scan);
     setDetailError(error);
     setBackTo(from);
@@ -184,10 +213,12 @@ function AppContent() {
     openPage('vehicle', from);
   }
 
-  const isPage = screen !== 'scan' && screen !== 'history' && screen !== 'settings' && screen !== 'assistant';
+  const isPage = screen !== 'scan' && screen !== 'settings' && screen !== 'assistant';
   const parent = (): Screen =>
     screen === 'assistant' && assistantReturn
       ? assistantReturn
+      : screen === 'detail' && detailViaHistory
+        ? 'history'
       : screen === 'vehicle' && editedViaList
         ? 'vehicles'
         : isPage
@@ -260,11 +291,73 @@ function AppContent() {
     return syncExpiryReminders(upsertVehicle(garage, v).vehicles, { askPermission: true });
   }
 
+  async function addService(entry: ServiceEntry) {
+    const next = addEntry(service, entry);
+    setService(next);
+    saveService(next).catch(() => {});
+    let vehicles = garage.vehicles;
+    const car = vehicles.find((x) => x.id === entry.vehicleId);
+    if (car) {
+      // A job logged at a higher odometer reading also brings the vehicle's odometer up to date.
+      const raised = withOdometer(car, entry.odometerKm);
+      if (raised !== car) {
+        const g = upsertVehicle(garage, raised);
+        commitGarage(g);
+        vehicles = g.vehicles;
+      }
+    }
+    return syncServiceReminders(next, vehicles, { askPermission: true });
+  }
+
+  function dismissServiceDue(key: string) {
+    // Newest 50 only, so the list cannot grow forever.
+    const next = [...dismissed.filter((k) => k !== key), key].slice(-50);
+    setDismissed(next);
+    saveDismissed(next).catch(() => {});
+  }
+
+  function removeService(id: string) {
+    deleteBillPhotos(service.find((e) => e.id === id)?.photos ?? []);
+    const next = removeEntry(service, id);
+    setService(next);
+    saveService(next).catch(() => {});
+    syncServiceReminders(next, garage.vehicles, { askPermission: false });
+  }
+
+  function addDocument(vehicleId: string, kind: DocKind, name: string) {
+    const next = addDocPhoto(docs, vehicleId, kind, name);
+    setDocs(next);
+    saveDocuments(next).catch(() => {});
+  }
+
+  function removeDocument(vehicleId: string, kind: DocKind, name: string) {
+    const next = removeDocPhoto(docs, vehicleId, kind, name);
+    setDocs(next);
+    saveDocuments(next).catch(() => {});
+  }
+
+  /** One battery voltage reading over the chosen connection, with failures turned into plain words. */
+  async function readVoltage(): Promise<VoltageRead> {
+    try {
+      return { volts: await readBatteryVoltage(makeTransport()) };
+    } catch (e) {
+      return { error: e instanceof ScanError ? ERROR_TEXT[e.kind] : 'Something went wrong. Try again.' };
+    }
+  }
+
   function deleteVehicle(v: Vehicle) {
-    confirm('Delete this vehicle?', 'Its saved details and renewal reminders are removed. Past scans stay in History.', 'Delete', () => {
+    confirm('Delete this vehicle?', 'Its saved details, service log, documents and reminders are removed. Past scans stay in History.', 'Delete', () => {
       const next = removeVehicle(garage, v.id);
       commitGarage(next);
+      deleteBillPhotos([...photosOf(entriesFor(service, v.id)), ...vehicleDocPhotos(docs, v.id)]);
+      const keptDocs = removeVehicleDocs(docs, v.id);
+      setDocs(keptDocs);
+      saveDocuments(keptDocs).catch(() => {});
+      const kept = removeVehicleEntries(service, v.id);
+      setService(kept);
+      saveService(kept).catch(() => {});
       syncExpiryReminders(next.vehicles, { askPermission: false });
+      syncServiceReminders(kept, next.vehicles, { askPermission: false });
       setScreen(editedViaList ? 'vehicles' : backTo);
     });
   }
@@ -348,6 +441,9 @@ function AppContent() {
     confirm('Clear codes?', 'The check-engine light will reset.', 'Clear', go);
   }
 
+  // iPhone: swipe in from the left edge to go back (Home has nothing to go back to).
+  const swipeBack = useEdgeSwipeBack(() => setScreen(parent()), screen !== 'scan' && !pickerOpen);
+
   // Android back: pages return to where they were opened from, other tabs return Home; on Home let the OS handle it.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -360,14 +456,16 @@ function AppContent() {
       return true;
     });
     return () => sub.remove();
-  }, [screen, backTo, isPage, editedViaList, pickerOpen, assistantReturn]);
+  }, [screen, backTo, isPage, editedViaList, pickerOpen, assistantReturn, detailViaHistory]);
 
   if (!fontsLoaded) return null;
 
+  const adapterReady = mode === 'simulator' || (mode === 'bluetooth' && selectedAdapter !== null) || (mode === 'wifi' && wifi !== null);
   const renewals = allDueItems(garage.vehicles);
+  const serviceDue = active ? dueServices(entriesFor(service, active.id), parseKm(active.odometerKm)) : [];
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.paper }, Platform.OS === 'ios' && { paddingTop: insets.top }]}>
+    <View {...swipeBack} style={[styles.root, { backgroundColor: colors.paper }, Platform.OS === 'ios' && { paddingTop: insets.top }]}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <View style={styles.body}>
         <Header onBack={screen !== 'scan' ? goBack : undefined} />
@@ -375,7 +473,7 @@ function AppContent() {
           <ScanScreen
             onAskAi={(e) => askAboutCode(e, 'scan')}
             vehicleLabel={active ? vehicleLabel(active) : null}
-            vehicleId={active ? active.chassisNumber || active.engineNumber : ''}
+            vehicleId={active ? active.registrationNumber || 'Add registration number' : ''}
             onVehiclePress={onVehiclePress}
             onRenewalPress={(id) => {
               const v = garage.vehicles.find((x) => x.id === id);
@@ -383,6 +481,9 @@ function AppContent() {
             }}
             onOpenLibrary={() => openPage('library', 'scan')}
             renewals={renewals}
+            serviceDue={visibleDue(serviceDue, dismissed)}
+            onDismissService={dismissServiceDue}
+            onServicePress={() => openPage('serviceLog', 'scan')}
             nameVehicleOnRenewals={garage.vehicles.length > 1}
             profileName={firstName(profile)}
             result={latest}
@@ -410,7 +511,7 @@ function AppContent() {
           <HistoryScreen
             history={history}
             vehicles={garage.vehicles}
-            onOpen={(s) => openDetail(s, null, 'history')}
+            onOpen={(s) => openDetail(s, null, 'settings', true)}
             onGoHome={() => setScreen('scan')}
           />
         )}
@@ -419,6 +520,7 @@ function AppContent() {
             result={detail}
             error={detailError}
             onScanAgain={() => setScreen('scan')}
+            tracks={detail ? codeTimeline(scansUpTo(history, detail)) : undefined}
             onClear={detail && detail === latest ? clear : undefined}
             onShareReport={shareDiagnostics}
             onAskAi={detail ? () => openAssistant(contextFromScan(detail), scanChatId(detail.timestamp), 'detail') : undefined}
@@ -443,9 +545,35 @@ function AppContent() {
             onOpenVehicles={() => openPage('vehicles', 'settings')}
             onOpenLibrary={() => openPage('library', 'settings')}
             onOpenManageAi={() => openPage('manageAi', 'settings')}
+            onOpenService={() => openPage('serviceLog', 'settings')}
+            onOpenHistory={() => openPage('history', 'settings')}
+            onOpenDocuments={() => openPage('documents', 'settings')}
+            onOpenBattery={() => openPage('battery', 'settings')}
+            onOpenBackup={() => openPage('backup', 'settings')}
+            historyCount={history.length}
             onShareReport={shareDiagnostics}
           />
         )}
+        {screen === 'serviceLog' && (
+          <ServiceScreen
+            vehicle={active}
+            entries={active ? entriesFor(service, active.id) : []}
+            onAdd={addService}
+            onRemove={removeService}
+            onAddVehicle={() => openVehicleForm(newVehicle(), 'settings', false)}
+          />
+        )}
+        {screen === 'documents' && (
+          <DocumentsScreen
+            vehicle={active}
+            docs={docs}
+            onAdd={addDocument}
+            onRemove={removeDocument}
+            onAddVehicle={() => openVehicleForm(newVehicle(), 'settings', false)}
+          />
+        )}
+        {screen === 'battery' && <BatteryScreen ready={adapterReady} onRead={readVoltage} onGoHome={() => setScreen('scan')} />}
+        {screen === 'backup' && <BackupScreen onRestored={loadAll} />}
         {screen === 'profile' && (
           <ProfileScreen
             profile={profile}

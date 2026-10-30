@@ -18,6 +18,17 @@ export function scanBelongsTo(scan: ScanResult, v: { id: string; label: string |
   return scan.vehicleId ? scan.vehicleId === v.id : (scan.vehicle ?? null) === v.label;
 }
 
+/** Every scan for a vehicle, newest first. */
+export function scansFor(history: ScanResult[], v: { id: string; label: string | null }): ScanResult[] {
+  return history.filter((s) => scanBelongsTo(s, v));
+}
+
+/** The same car's scans up to and including `scan`, newest first: what was known when that scan was taken. */
+export function scansUpTo(history: ScanResult[], scan: ScanResult): ScanResult[] {
+  const same = history.filter((s) => s.timestamp <= scan.timestamp && (scan.vehicleId ? s.vehicleId === scan.vehicleId : (s.vehicle ?? null) === (scan.vehicle ?? null)));
+  return same.some((s) => s.timestamp === scan.timestamp) ? same : [scan, ...same];
+}
+
 /** The newest scan for a vehicle; with no vehicle chosen, the newest scan of all. */
 export function latestScan(history: ScanResult[], v: { id: string; label: string | null } | null): ScanResult | null {
   if (!v) return history[0] ?? null;

@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { currentJobs, ServiceEntry, SERVICE_KINDS } from '../service/serviceLog';
 import { Vehicle, vehicleLabel } from '../storage/vehicleStore';
 import { EXPIRY_LABEL, ExpiryKind, formatDate, reminderTime } from './expiry';
 
@@ -86,6 +87,63 @@ export async function syncExpiryReminders(vehicles: Vehicle[], { askPermission }
           data: { kind, vehicleId: vehicle.id },
         },
         trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: when, channelId: CHANNEL },
+      });
+    }
+    return 'scheduled';
+  } catch {
+    return 'unavailable';
+  }
+}
+
+const SERVICE_PREFIX = 'service-';
+const SERVICE_CHANNEL = 'service';
+
+/**
+ * Same idea as the renewals, for service jobs that have a due date: cancels and re-creates one reminder per
+ * current job, 15 days before it is due. A distance cannot be scheduled, so jobs due by distance only show on Home.
+ */
+export async function syncServiceReminders(
+  entries: ServiceEntry[],
+  vehicles: Vehicle[],
+  { askPermission }: { askPermission: boolean },
+): Promise<SyncResult> {
+  const N = load();
+  if (!N) return 'unavailable';
+
+  try {
+    const scheduled = await N.getAllScheduledNotificationsAsync();
+    await Promise.all(
+      scheduled
+        .filter((s) => s.identifier.startsWith(SERVICE_PREFIX))
+        .map((s) => N.cancelScheduledNotificationAsync(s.identifier).catch(() => {})),
+    );
+
+    const now = new Date();
+    const wanted = vehicles.flatMap((vehicle) =>
+      currentJobs(entries.filter((e) => e.vehicleId === vehicle.id))
+        .map((entry) => ({ vehicle, entry, when: entry.nextDueDate ? reminderTime(entry.nextDueDate, now) : null }))
+        .filter((w): w is { vehicle: Vehicle; entry: ServiceEntry; when: Date } => w.when !== null),
+    );
+    if (wanted.length === 0) return 'nothing';
+
+    if (Platform.OS === 'android') {
+      await N.setNotificationChannelAsync(SERVICE_CHANNEL, { name: 'Service reminders', importance: N.AndroidImportance.DEFAULT });
+    }
+    let permission = await N.getPermissionsAsync();
+    if (!permission.granted && askPermission) permission = await N.requestPermissionsAsync();
+    if (!permission.granted) return 'denied';
+
+    for (const { vehicle, entry, when } of wanted) {
+      const car = vehicleLabel(vehicle);
+      const job = SERVICE_KINDS[entry.kind].label.toLowerCase();
+      await N.scheduleNotificationAsync({
+        identifier: `${SERVICE_PREFIX}${entry.id}`,
+        content: {
+          title: 'Service coming up',
+          body: `${car ? `${car}: ` : ''}${job} is due on ${formatDate(entry.nextDueDate)}.`,
+          data: { vehicleId: vehicle.id, entryId: entry.id },
+        },
+        trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: when, channelId: SERVICE_CHANNEL },
       });
     }
     return 'scheduled';

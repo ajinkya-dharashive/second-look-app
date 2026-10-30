@@ -1,6 +1,16 @@
 jest.mock('@react-native-async-storage/async-storage', () => ({}));
 
-import { cleanId, EMPTY_VEHICLE, MAX_ID_LENGTH, migrateVehicle, vehicleIdLine, vehicleLabel } from './vehicleStore';
+import {
+  cleanId,
+  cleanRegistration,
+  EMPTY_VEHICLE,
+  isValidRegistration,
+  MAX_ID_LENGTH,
+  MAX_REGISTRATION_LENGTH,
+  migrateVehicle,
+  vehicleIdLine,
+  vehicleLabel,
+} from './vehicleStore';
 
 describe('vehicleLabel', () => {
   test('joins year, make and model', () => {
@@ -35,6 +45,11 @@ describe('cleanId (chassis and engine numbers)', () => {
 });
 
 describe('migrateVehicle', () => {
+  test('a vehicle saved before the odometer existed gets an empty one', () => {
+    expect(migrateVehicle({ make: 'Honda' }).odometerKm).toBe('');
+    expect(migrateVehicle({ make: 'Honda', odometerKm: '45000' }).odometerKm).toBe('45000');
+  });
+
   test('an old single VIN becomes the chassis number', () => {
     const v = migrateVehicle({ make: 'BMW', vin: 'WBA5U9C06MFG58261' });
     expect(v.chassisNumber).toBe('WBA5U9C06MFG58261');
@@ -55,9 +70,32 @@ describe('migrateVehicle', () => {
 });
 
 describe('vehicleIdLine', () => {
-  test('prefers the chassis number, then the engine number', () => {
+  test('prefers the registration, then the chassis, then the engine number', () => {
+    expect(vehicleIdLine({ ...EMPTY_VEHICLE, registrationNumber: 'MH12AB1234', chassisNumber: 'CH1', engineNumber: 'EN1' })).toBe('MH12AB1234');
     expect(vehicleIdLine({ ...EMPTY_VEHICLE, chassisNumber: 'CH1', engineNumber: 'EN1' })).toBe('CH1');
     expect(vehicleIdLine({ ...EMPTY_VEHICLE, engineNumber: 'EN1' })).toBe('EN1');
     expect(vehicleIdLine(EMPTY_VEHICLE)).toBe('');
+  });
+});
+
+describe('cleanRegistration', () => {
+  test('upper-cases and drops spaces and dashes', () => expect(cleanRegistration('mh 12-ab 1234')).toBe('MH12AB1234'));
+  test('caps the length', () => expect(cleanRegistration('A1'.repeat(20))).toHaveLength(MAX_REGISTRATION_LENGTH));
+  test('empty stays empty', () => expect(cleanRegistration('')).toBe(''));
+});
+
+describe('isValidRegistration', () => {
+  test.each(['MH12AB1234', 'mh 12 ab 1234', 'DL1CAB1234', 'KA051234', 'MH121234', 'TN09A1', '22BH1234AA', '23bh0001a'])('accepts %s', (plate) => {
+    expect(isValidRegistration(plate)).toBe(true);
+  });
+  test.each(['', 'MH', '1234', 'ABCDEF', 'MH12AB', '12345678', 'MH12ABCD1234', '22BH12AA'])('rejects %s', (plate) => {
+    expect(isValidRegistration(plate)).toBe(false);
+  });
+});
+
+describe('migrateVehicle for the registration and notes', () => {
+  test('older vehicles get empty values', () => {
+    const v = migrateVehicle({ make: 'Honda' });
+    expect(v).toMatchObject({ registrationNumber: '', fastagBalance: '', fastagChecked: '', challanStatus: '', challanChecked: '' });
   });
 });

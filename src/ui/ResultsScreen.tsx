@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { DtcEntry } from '../dtc/dtcDatabase';
+import { CodeTrack, recurringNote } from '../obd/codeHistory';
 import { ScanResult } from '../obd/scanner';
 import { EntryNotes } from './EntryNotes';
+import { FreezeFrameCard, PendingPanel } from './ExtraReadings';
+import { VerdictCard } from './VerdictCard';
 import { fonts, makeStyles, useTheme } from './theme';
 
 interface Props {
@@ -15,9 +18,11 @@ interface Props {
   onShareReport?: () => void;
   /** Opens the offline assistant with this scan's codes and readings as context. */
   onAskAi?: () => void;
+  /** How each code has behaved across this car's scans, so repeats can be pointed out. */
+  tracks?: CodeTrack[];
 }
 
-export function ResultsScreen({ result, error, onScanAgain, onClear, onShareReport, onAskAi }: Props) {
+export function ResultsScreen({ result, error, onScanAgain, onClear, onShareReport, onAskAi, tracks = [] }: Props) {
   const styles = useStyles();
   const { urgency: urgencyStyle } = useTheme();
   if (error) {
@@ -62,6 +67,8 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onShareRepo
         </View>
         <Text style={styles.h2}>No codes found</Text>
         <Text style={[styles.muted, styles.centerText]}>{when(result.timestamp)}</Text>
+        <VerdictCard codes={result.codes} />
+        <PendingPanel entries={result.pending ?? []} />
         <LiveTiles result={result} />
         <Pressable style={styles.primary} onPress={onScanAgain} accessibilityRole="button">
           <Text style={styles.primaryText}>Scan again</Text>
@@ -88,13 +95,16 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onShareRepo
       </View>
       <Text style={styles.muted}>{when(result.timestamp)}</Text>
 
+      <VerdictCard codes={result.codes} />
       <LiveTiles result={result} />
 
       <View style={styles.panel}>
         {result.codes.map((c) => (
-          <DtcRow key={c.code} entry={c} />
+          <DtcRow key={c.code} entry={c} note={recurringNote(tracks, c.code)} />
         ))}
       </View>
+      <FreezeFrameCard freeze={result.freeze} />
+      <PendingPanel entries={result.pending ?? []} />
 
       <Pressable style={styles.primary} onPress={onScanAgain} accessibilityRole="button">
         <Text style={styles.primaryText}>Scan again</Text>
@@ -122,7 +132,7 @@ function Page({ children, center }: { children: React.ReactNode; center?: boolea
   );
 }
 
-function DtcRow({ entry }: { entry: DtcEntry }) {
+function DtcRow({ entry, note }: { entry: DtcEntry; note: string | null }) {
   const styles = useStyles();
   const { urgency } = useTheme();
   const [open, setOpen] = useState(false);
@@ -134,11 +144,12 @@ function DtcRow({ entry }: { entry: DtcEntry }) {
           <Text style={[styles.bubbleText, { color: u.accent }]}>!</Text>
         </View>
         <View style={styles.rowMain}>
-          <Text style={[styles.code, { color: u.accent }]}>{entry.code}</Text>
+          <Text style={[styles.code, { color: u.fg }]}>{entry.code}</Text>
           <Text style={styles.rowTitle}>{entry.short_description}</Text>
           <Text style={styles.rowSub} numberOfLines={open ? undefined : 1}>
             {entry.likely_causes[0] ?? entry.category}
           </Text>
+          {!!note && <Text style={styles.rowNote}>{note}</Text>}
         </View>
         <View style={[styles.pill, { backgroundColor: u.bg }]}>
           <Text style={[styles.pillText, { color: u.fg }]}>{entry.urgency.toUpperCase()}</Text>
@@ -202,21 +213,21 @@ const useStyles = makeStyles((t) => {
     pageCenter: { alignItems: 'center' },
     centerText: { textAlign: 'center' },
 
-    overline: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4, color: c.muted, marginBottom: 6 },
+    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted, marginBottom: 6 },
     h2: { fontFamily: fonts.uiBold, fontSize: 24, letterSpacing: -0.8, color: c.text },
     muted: { fontFamily: fonts.ui, fontSize: 12, color: c.muted },
 
     header: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
     count: { backgroundColor: t.urgency.Critical.bg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
-    countText: { fontFamily: fonts.mono, fontSize: 9, letterSpacing: 0.8, color: t.urgency.Critical.fg },
+    countText: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.8, color: t.urgency.Critical.fg },
 
     tiles: { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
     tile: { flex: 1, backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 16, padding: 12, gap: 3, ...t.shadow },
     tileDot: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
     tileDotInner: { width: 8, height: 8, borderRadius: 4 },
-    tileLabel: { fontFamily: fonts.mono, fontSize: 8, letterSpacing: 1, color: c.muted },
+    tileLabel: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1, color: c.muted },
     tileValue: { fontFamily: fonts.uiBold, fontSize: 18, letterSpacing: -0.6, color: c.text },
-    tileUnit: { fontFamily: fonts.ui, fontSize: 10, color: c.muted, letterSpacing: 0 },
+    tileUnit: { fontFamily: fonts.ui, fontSize: 11, color: c.muted, letterSpacing: 0 },
 
     panel: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 18, padding: 12, gap: 8, ...t.shadow },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.raised, borderRadius: 12, padding: 12 },
@@ -226,8 +237,9 @@ const useStyles = makeStyles((t) => {
     code: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1 },
     rowTitle: { fontFamily: fonts.uiBold, fontSize: 13, color: c.text },
     rowSub: { fontFamily: fonts.ui, fontSize: 11, color: c.muted },
+    rowNote: { fontFamily: fonts.uiBold, fontSize: 11, color: t.urgency.Moderate.fg },
     pill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
-    pillText: { fontFamily: fonts.mono, fontSize: 8, letterSpacing: 0.8 },
+    pillText: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.8 },
     chevron: { fontSize: 20, color: c.muted },
     chevronOpen: { transform: [{ rotate: '90deg' }] },
     detail: { borderLeftWidth: 1, borderLeftColor: c.line, marginLeft: 20, marginTop: 8, marginBottom: 4, paddingLeft: 18, paddingVertical: 2, gap: 4 },

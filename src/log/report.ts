@@ -31,7 +31,7 @@ function scanLine(s: ScanResult): string {
 
 /**
  * Plain-text diagnostic report: settings, recent scan results and the event log. It leaves out the
- * profile, chassis and engine numbers; only the vehicle's display name is included.
+ * profile, registration, chassis and engine numbers; only the vehicle's display name is included.
  */
 export function buildReport(i: ReportInput): string {
   const head = [

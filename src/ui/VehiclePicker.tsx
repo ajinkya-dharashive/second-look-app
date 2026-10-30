@@ -62,7 +62,7 @@ const useStyles = makeStyles((t) => {
     rowOn: { borderColor: c.lime },
     icon: { width: 36, height: 36, borderRadius: 9, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
     name: { fontFamily: fonts.uiBold, fontSize: 13, color: c.text },
-    sub: { fontFamily: fonts.mono, fontSize: 9, color: c.muted, marginTop: 2 },
+    sub: { fontFamily: fonts.mono, fontSize: 11, color: c.muted, marginTop: 2 },
     manage: { alignItems: 'center', paddingVertical: 10 },
     manageText: { fontFamily: fonts.uiBold, fontSize: 12, color: c.text },
   };

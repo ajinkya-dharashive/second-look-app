@@ -1,6 +1,6 @@
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle, G, Path } from 'react-native-svg';
-import { bySeverity, healthScore } from '../obd/health';
+import { healthScore, verdict } from '../obd/health';
 import { ScanResult } from '../obd/scanner';
 import { Icon } from './icons';
 import { fonts, makeStyles, useTheme } from './theme';
@@ -18,16 +18,10 @@ export function HealthCard({ result, onViewReport }: Props) {
   const { colors } = useTheme();
   const n = result?.codes.length ?? 0;
   const score = result ? healthScore(result.codes) : null;
-  const worst = result && n > 0 ? bySeverity(result.codes)[0].urgency : null;
+  const v = result ? verdict(result.codes) : null;
 
   const title = !result ? 'Run your first scan' : n === 0 ? 'Your car is doing great' : `${n} ${n === 1 ? 'item needs' : 'items need'} attention`;
-  const body = !result
-    ? 'Scan your vehicle to see its fault codes and an estimated health score.'
-    : n === 0
-      ? 'No fault codes were found on the last scan.'
-      : worst === 'Critical'
-        ? 'At least one critical code was found. Review it before driving.'
-        : 'Review the codes below. None are marked critical.';
+  const body = !v ? 'Scan your vehicle to see its fault codes and an estimated health score.' : `${v.headline}. ${v.advice}`;
 
   return (
     <View style={styles.card}>
@@ -111,17 +105,17 @@ const useStyles = makeStyles((t) => {
   return {
     card: { backgroundColor: c.ink, borderRadius: 18, padding: 22, ...t.shadow },
     top: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-    overline: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4, color: '#9ca094', marginBottom: 7 },
+    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: '#9ca094', marginBottom: 7 },
     title: { fontFamily: fonts.uiBold, fontSize: 20, letterSpacing: -0.6, color: c.onInk },
     body: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 19, color: '#a8aca0', marginTop: 8 },
     ring: { width: 96, height: 96 },
     ringText: { position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' },
     score: { fontFamily: fonts.uiBold, fontSize: 26, letterSpacing: -1.5, color: c.onInk },
-    outOf: { fontFamily: fonts.ui, fontSize: 9, color: '#888c81' },
+    outOf: { fontFamily: fonts.ui, fontSize: 11, color: '#888c81' },
     car: { width: '100%', aspectRatio: 620 / 220, marginTop: 6 },
     bottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
     when: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1 },
-    whenText: { fontFamily: fonts.ui, fontSize: 10, color: '#888c81' },
+    whenText: { fontFamily: fonts.ui, fontSize: 11, color: '#888c81' },
     report: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6 },
     reportText: { fontFamily: fonts.uiBold, fontSize: 11, color: c.onInk },
   } as const;

@@ -2,12 +2,38 @@ import { ObdTransport, TransportError } from '../ble/transport';
 import { DtcEntry, lookupDtc } from '../dtc/dtcDatabase';
 import { ScanStepId } from './scanSteps';
 import { log } from '../log/logger';
-import { parseCoolantTemp, parseDtcs, parseRpm, parseSpeed } from './obdParser';
+import {
+  parseAdapterVoltage,
+  parseControlModuleVoltage,
+  parseCoolantTemp,
+  parseDtcs,
+  parseFreezeCoolant,
+  parseFreezeDtc,
+  parseFreezeLoad,
+  parseFreezeRpm,
+  parseFreezeSpeed,
+  parseFreezeTrim,
+  parseRpm,
+  parseSpeed,
+} from './obdParser';
 
 export interface LiveData {
   rpm: number | null;
   coolantC: number | null;
   speedKmh: number | null;
+}
+
+/** What the car recorded at the moment a code was stored. Not every car keeps one. */
+export interface FreezeFrame {
+  /** The code that caused it. */
+  code: string;
+  rpm: number | null;
+  coolantC: number | null;
+  speedKmh: number | null;
+  loadPct: number | null;
+  /** Fuel trims in percent; positive means the engine was adding fuel. */
+  shortTrimPct: number | null;
+  longTrimPct: number | null;
 }
 
 export interface ScanResult {
@@ -18,6 +44,10 @@ export interface ScanResult {
   vehicleId?: string;
   codes: DtcEntry[];
   live: LiveData;
+  /** Faults the car has seen but not yet confirmed, so no warning light yet. Absent on older scans. */
+  pending?: DtcEntry[];
+  /** Absent on older scans, or when the car kept none. */
+  freeze?: FreezeFrame | null;
 }
 
 export type ScanErrorKind = 'connect' | 'init' | 'lost' | 'permission';
@@ -51,6 +81,39 @@ async function readLive(t: ObdTransport): Promise<LiveData> {
   const coolantC = parseCoolantTemp(await t.send('0105'));
   const speedKmh = parseSpeed(await t.send('010D'));
   return { rpm, coolantC, speedKmh };
+}
+
+// Extras are optional, so a car that does not know them must not slow the scan down for long.
+const EXTRA_TIMEOUT_MS = 2500;
+
+/** Mode 07: faults seen once but not yet confirmed. Any failure just means none are shown. */
+async function readPending(t: ObdTransport, stored: string[], make?: string): Promise<DtcEntry[]> {
+  try {
+    const codes = parseDtcs(await t.send('07', EXTRA_TIMEOUT_MS), '47').filter((c) => !stored.includes(c));
+    return codes.map((c) => lookupDtc(c, make));
+  } catch {
+    return [];
+  }
+}
+
+/** Mode 02: the engine readings saved when the first code was stored. Null when the car has none. */
+async function readFreezeFrame(t: ObdTransport): Promise<FreezeFrame | null> {
+  try {
+    const code = parseFreezeDtc(await t.send('0202', EXTRA_TIMEOUT_MS));
+    if (!code) return null;
+    const ask = (pid: string) => t.send(`02${pid}00`, EXTRA_TIMEOUT_MS);
+    return {
+      code,
+      rpm: parseFreezeRpm(await ask('0C')),
+      coolantC: parseFreezeCoolant(await ask('05')),
+      speedKmh: parseFreezeSpeed(await ask('0D')),
+      loadPct: parseFreezeLoad(await ask('04')),
+      shortTrimPct: parseFreezeTrim(await ask('06'), '06'),
+      longTrimPct: parseFreezeTrim(await ask('07'), '07'),
+    };
+  } catch {
+    return null;
+  }
 }
 
 /** One full scan cycle: connect, wake the car's computer (retried once), read codes, read live data, look the codes up. */
@@ -92,7 +155,11 @@ export async function runScan(
     }
     log('scan', `live: rpm ${live.rpm}, coolant ${live.coolantC}, speed ${live.speedKmh}`);
 
-    return { timestamp: Date.now(), codes, live };
+    const pending = await readPending(t, codes.map((c) => c.code), make);
+    const freeze = codes.length > 0 ? await readFreezeFrame(t) : null;
+    log('scan', `pending: ${pending.length === 0 ? 'none' : pending.map((c) => c.code).join(' ')}; freeze frame: ${freeze ? freeze.code : 'none'}`);
+
+    return { timestamp: Date.now(), codes, live, pending, freeze };
   } catch (e) {
     log('scan', `scan failed: ${(e as Error).name}: ${(e as Error).message}`);
     if (e instanceof ScanError) throw e;
@@ -115,6 +182,34 @@ export async function clearCodes(t: ObdTransport): Promise<void> {
     log('scan', `clear codes failed: ${(e as Error).name}: ${(e as Error).message}`);
     if (e instanceof TransportError) throw new ScanError('lost', e.message);
     throw new ScanError('connect', 'Device not found');
+  } finally {
+    await t.disconnect().catch(() => {});
+  }
+}
+
+/**
+ * Reads the battery voltage once, on its own connection (the engine may be started or stopped between readings,
+ * which can drop the link). Uses the adapter's own voltmeter, else the car's reading. Null when neither answers.
+ */
+export async function readBatteryVoltage(t: ObdTransport): Promise<number | null> {
+  try {
+    log('scan', 'voltage read started');
+    try {
+      await t.connect();
+    } catch (e) {
+      if (e instanceof Error && e.name === 'BlePermissionError') throw new ScanError('permission', 'Bluetooth permission denied');
+      throw new ScanError('connect', 'Device not found');
+    }
+    await initAdapter(t);
+    const fromAdapter = parseAdapterVoltage(await t.send('ATRV'));
+    const volts = fromAdapter ?? parseControlModuleVoltage(await t.send('0142'));
+    log('scan', `voltage: ${volts}`);
+    return volts;
+  } catch (e) {
+    log('scan', `voltage read failed: ${(e as Error).name}: ${(e as Error).message}`);
+    if (e instanceof ScanError) throw e;
+    if (e instanceof TransportError) throw new ScanError('lost', e.message);
+    throw e;
   } finally {
     await t.disconnect().catch(() => {});
   }

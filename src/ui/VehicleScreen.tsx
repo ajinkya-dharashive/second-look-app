@@ -1,8 +1,20 @@
+import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { daysUntil, describeExpiry, expiryStatus, formatDate, maskDate, parseDate, REMINDER_DAYS } from '../reminders/expiry';
 import { SyncResult } from '../reminders/notifications';
-import { cleanId, MAX_ID_LENGTH, Vehicle, vehicleIdLine, vehicleLabel } from '../storage/vehicleStore';
+import { formatKm, parseKm } from '../service/serviceLog';
+import { CHALLAN_STATUS_LABEL, CHECKS_PRIVACY, lastNoted, VEHICLE_CHECKS, VehicleCheck } from '../vehicle/checks';
+import {
+  cleanId,
+  cleanRegistration,
+  isValidRegistration,
+  MAX_ID_LENGTH,
+  Vehicle,
+  vehicleIdLine,
+  vehicleLabel,
+} from '../storage/vehicleStore';
+import { DateField } from './DateField';
 import { Field } from './Field';
 import { Icon } from './icons';
 import { fonts, makeStyles, useTheme } from './theme';
@@ -14,6 +26,11 @@ interface Props {
   /** Given only for a vehicle that is already saved. */
   onDelete?: () => void;
 }
+
+const isoToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const NOTE: Partial<Record<SyncResult, string>> = {
   scheduled: `Reminders are set. You'll be notified ${REMINDER_DAYS} days before each expiry.`,
@@ -29,6 +46,7 @@ export function VehicleScreen({ vehicle, onSave, onDelete }: Props) {
   const [ins, setIns] = useState(formatDate(vehicle.insuranceExpiry));
   const [saved, setSaved] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [checkNote, setCheckNote] = useState<string | null>(null);
 
   useEffect(() => {
     setDraft(vehicle);
@@ -43,17 +61,46 @@ export function VehicleScreen({ vehicle, onSave, onDelete }: Props) {
 
   const set = (k: keyof Vehicle) => (text: string) => {
     touch();
-    setDraft((d) => ({ ...d, [k]: k === 'chassisNumber' || k === 'engineNumber' ? cleanId(text) : text }));
+    setDraft((d) => ({
+      ...d,
+      [k]: k === 'chassisNumber' || k === 'engineNumber' ? cleanId(text) : k === 'registrationNumber' ? cleanRegistration(text) : text,
+    }));
   };
 
   const yearOk = draft.year === '' || /^(19|20)\d{2}$/.test(draft.year);
   const pucOk = puc === '' || parseDate(puc) !== null;
   const insOk = ins === '' || parseDate(ins) !== null;
-  const canSave = yearOk && pucOk && insOk;
+  const kmOk = draft.odometerKm === '' || parseKm(draft.odometerKm) !== null;
+  const regTyped = draft.registrationNumber !== '';
+  const regOk = isValidRegistration(draft.registrationNumber);
+  const canSave = regOk && yearOk && pucOk && insOk && kmOk;
   const label = vehicleLabel(draft);
 
+  async function runCheck(c: VehicleCheck) {
+    try {
+      await Clipboard.setStringAsync(draft.registrationNumber);
+      setCheckNote(`Copied ${draft.registrationNumber}.${c.url ? ' Opening the official site, paste it there.' : ''}`);
+      if (c.url) await Linking.openURL(c.url);
+    } catch {
+      setCheckNote("That didn't work. You can type your number in yourself.");
+    }
+  }
+
   async function save() {
-    const next: Vehicle = { ...draft, pucExpiry: parseDate(puc) ?? '', insuranceExpiry: parseDate(ins) ?? '' };
+    const km = parseKm(draft.odometerKm);
+    const next: Vehicle = {
+      ...draft,
+      nickname: draft.nickname.trim(),
+      make: draft.make.trim(),
+      model: draft.model.trim(),
+      year: draft.year.trim(),
+      chassisNumber: draft.chassisNumber.trim(),
+      engineNumber: draft.engineNumber.trim(),
+      fastagBalance: draft.fastagBalance.trim(),
+      pucExpiry: parseDate(puc) ?? '',
+      insuranceExpiry: parseDate(ins) ?? '',
+      odometerKm: km === null ? '' : String(km),
+    };
     setSaved(true);
     const result = await onSave(next);
     if (result) setNote(NOTE[result] ?? null);
@@ -76,6 +123,20 @@ export function VehicleScreen({ vehicle, onSave, onDelete }: Props) {
         </View>
 
         <View style={styles.card}>
+          <Field
+            label="REGISTRATION NUMBER"
+            required
+            value={draft.registrationNumber}
+            onChangeText={set('registrationNumber')}
+            placeholder="MH12AB1234"
+            autoCapitalize="characters"
+            autoCorrect={false}
+            autoFocus={!onDelete}
+            // No maxLength: it would count spaces in pasted text ("MH 12 AB 1234") before cleaning drops them. cleanRegistration caps it.
+            error={regTyped && !regOk ? 'Enter it like MH12AB1234' : undefined}
+            hint={!regTyped ? 'It is on your number plate and registration certificate.' : undefined}
+            mono
+          />
           <Field label="NICKNAME" value={draft.nickname} onChangeText={set('nickname')} placeholder="Daily driver" />
           <View style={styles.twoCol}>
             <Field
@@ -92,7 +153,18 @@ export function VehicleScreen({ vehicle, onSave, onDelete }: Props) {
           </View>
           <Field label="MODEL" value={draft.model} onChangeText={set('model')} placeholder="M340i" />
           <Field
-            label="CHASSIS NUMBER (OPTIONAL)"
+            label="ODOMETER, KM"
+            value={draft.odometerKm}
+            onChangeText={set('odometerKm')}
+            placeholder="45200"
+            keyboardType="number-pad"
+            maxLength={9}
+            error={!kmOk ? 'Use whole kilometres, like 45200' : undefined}
+            hint={parseKm(draft.odometerKm) !== null ? `${formatKm(parseKm(draft.odometerKm)!)}. Update it now and then so service reminders stay right.` : 'Most cars do not report this to the scanner, so type it in.'}
+            mono
+          />
+          <Field
+            label="CHASSIS NUMBER"
             value={draft.chassisNumber}
             onChangeText={set('chassisNumber')}
             placeholder="As on your RC book"
@@ -102,7 +174,7 @@ export function VehicleScreen({ vehicle, onSave, onDelete }: Props) {
             mono
           />
           <Field
-            label="ENGINE NUMBER (OPTIONAL)"
+            label="ENGINE NUMBER"
             value={draft.engineNumber}
             onChangeText={set('engineNumber')}
             placeholder="As on your RC book"
@@ -116,37 +188,81 @@ export function VehicleScreen({ vehicle, onSave, onDelete }: Props) {
         <View style={styles.card}>
           <View>
             <Text style={styles.sectionTitle}>Renewals</Text>
-            <Text style={styles.sectionSub}>Optional. You'll be reminded {REMINDER_DAYS} days before each one expires.</Text>
+            <Text style={styles.sectionSub}>You'll be reminded {REMINDER_DAYS} days before each one expires.</Text>
           </View>
-          <Field
-            label="PUC EXPIRY (OPTIONAL)"
+          <DateField
+            label="PUC EXPIRY"
             value={puc}
             onChangeText={(t) => {
               touch();
               setPuc(maskDate(t));
             }}
-            placeholder="DD/MM/YYYY"
-            keyboardType="number-pad"
-            maxLength={10}
             error={!pucOk ? 'Enter a real date as DD/MM/YYYY' : undefined}
             hint={hintFor(puc)}
-            mono
           />
-          <Field
-            label="INSURANCE EXPIRY (OPTIONAL)"
+          <DateField
+            label="INSURANCE EXPIRY"
             value={ins}
             onChangeText={(t) => {
               touch();
               setIns(maskDate(t));
             }}
-            placeholder="DD/MM/YYYY"
-            keyboardType="number-pad"
-            maxLength={10}
             error={!insOk ? 'Enter a real date as DD/MM/YYYY' : undefined}
             hint={hintFor(ins)}
-            mono
           />
         </View>
+
+        {onDelete && (
+          <View style={styles.card}>
+            <View>
+              <Text style={styles.sectionTitle}>Checks</Text>
+              <Text style={styles.sectionSub}>{CHECKS_PRIVACY}</Text>
+            </View>
+            {VEHICLE_CHECKS.map((c) => (
+              <View key={c.id} style={styles.checkRow}>
+                <Text style={styles.checkTitle}>{c.title}</Text>
+                <Text style={styles.sectionSub}>{c.help}</Text>
+                <Pressable accessibilityRole="button" disabled={!regOk} onPress={() => runCheck(c)} style={[styles.checkBtn, !regOk && styles.saveOff]}>
+                  <Text style={styles.checkBtnText}>{c.action}</Text>
+                </Pressable>
+                {c.id === 'fastag' && (
+                  <Field
+                    label="BALANCE YOU FOUND"
+                    value={draft.fastagBalance}
+                    onChangeText={(t) => {
+                      touch();
+                      setDraft((d) => ({ ...d, fastagBalance: t.slice(0, 20), fastagChecked: t ? isoToday() : '' }));
+                    }}
+                    placeholder="₹ 450"
+                    maxLength={20}
+                    hint={lastNoted(draft.fastagBalance, formatDate(draft.fastagChecked)) ?? undefined}
+                  />
+                )}
+                {c.id === 'challan' && (
+                  <View style={styles.chips}>
+                    {(['none', 'pending'] as const).map((st) => (
+                      <Pressable hitSlop={2}
+                        key={st}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: draft.challanStatus === st }}
+                        onPress={() => {
+                          touch();
+                          setDraft((d) => (d.challanStatus === st ? { ...d, challanStatus: '', challanChecked: '' } : { ...d, challanStatus: st, challanChecked: isoToday() }));
+                        }}
+                        style={[styles.chip, draft.challanStatus === st && styles.chipOn]}
+                      >
+                        <Text style={[styles.chipText, draft.challanStatus === st && styles.chipTextOn]}>{CHALLAN_STATUS_LABEL[st]}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+                {c.id === 'challan' && draft.challanStatus !== '' && <Text style={styles.sectionSub}>{`Last noted: ${CHALLAN_STATUS_LABEL[draft.challanStatus]} on ${formatDate(draft.challanChecked)}`}</Text>}
+              </View>
+            ))}
+            {checkNote && <Text style={styles.noteBox}>{checkNote}</Text>}
+            <Text style={styles.sectionSub}>Notes are saved with Save vehicle below.</Text>
+          </View>
+        )}
 
         <Pressable accessibilityRole="button" disabled={!canSave} onPress={save} style={[styles.save, !canSave && styles.saveOff]}>
           <Text style={styles.saveText}>{saved ? 'Saved ✓' : 'Save vehicle'}</Text>
@@ -182,19 +298,28 @@ const useStyles = makeStyles((t) => {
   return {
     scroll: { flexGrow: 1 },
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 14 },
-    overline: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4, color: c.muted },
+    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text, marginBottom: 6 },
 
     summary: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: c.ink, borderRadius: 18, padding: 18, ...t.shadow },
     iconSquare: { width: 46, height: 46, borderRadius: 11, backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' },
     summaryTitle: { fontFamily: fonts.uiBold, fontSize: 18, letterSpacing: -0.4, color: '#fff' },
-    summarySub: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 0.6, color: '#9ca094', marginTop: 3 },
+    summarySub: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.6, color: '#9ca094', marginTop: 3 },
 
     card: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 18, padding: 16, gap: 14, ...t.shadow },
     twoCol: { flexDirection: 'row', gap: 12 },
     sectionTitle: { fontFamily: fonts.uiBold, fontSize: 16, letterSpacing: -0.3, color: c.text },
     sectionSub: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18, color: c.muted, marginTop: 2 },
 
+    checkRow: { gap: 8, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 12 },
+    checkTitle: { fontFamily: fonts.uiBold, fontSize: 14, color: c.text },
+    checkBtn: { borderColor: c.line, borderWidth: 1, borderRadius: 11, minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: c.raised },
+    checkBtnText: { fontFamily: fonts.uiBold, fontSize: 13, color: c.text },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    chip: { borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, minHeight: 44, justifyContent: 'center' },
+    chipOn: { backgroundColor: c.lime, borderColor: c.lime },
+    chipText: { fontFamily: fonts.mono, fontSize: 11, color: c.text },
+    chipTextOn: { color: c.onLime },
     save: { backgroundColor: c.lime, borderRadius: 11, minHeight: 50, alignItems: 'center', justifyContent: 'center' },
     saveOff: { opacity: 0.45 },
     saveText: { fontFamily: fonts.uiBold, fontSize: 14, color: c.onLime },

@@ -51,7 +51,16 @@
         }
       ],
       "llama.rn",
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow $(PRODUCT_NAME) to take photos of your service bills",
+          "photosPermission": "Allow $(PRODUCT_NAME) to attach photos of your service bills"
+        }
+      ],
+      "expo-sharing",
+      "@react-native-community/datetimepicker"
     ],
     "extra": {
       "eas": {

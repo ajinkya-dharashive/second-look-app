@@ -23,16 +23,16 @@ export function LibraryScreen({ onAskAi }: { onAskAi: (entry: DtcEntry) => void 
   const styles = useStyles();
   const { colors } = useTheme();
   const lightColors = useLightColors();
-  const [tab, setTab] = useState<Tab>('codes');
+  const [tab, setTab] = useState<Tab>('lights');
   const [query, setQuery] = useState('');
   const [urgency, setUrgency] = useState<UrgencyFilter>('All');
   const [selected, setSelected] = useState<DtcEntry | null>(null);
   const [openLight, setOpenLight] = useState<string | null>(null);
 
   // With thousands of codes only the first batch is listed; typing narrows it down.
-  const found = useMemo(() => searchCodes(query, urgency, MAX_SHOWN), [query, urgency]);
+  const found = useMemo(() => searchCodes(query.trim(), urgency, MAX_SHOWN), [query, urgency]);
   const codes = found.entries;
-  const lights = useMemo(() => filterLights(DASHBOARD_LIGHTS, query), [query]);
+  const lights = useMemo(() => filterLights(DASHBOARD_LIGHTS, query.trim()), [query]);
 
   const header = (
     <View style={styles.header}>
@@ -40,7 +40,7 @@ export function LibraryScreen({ onAskAi }: { onAskAi: (entry: DtcEntry) => void 
       <Text style={styles.h1}>Code library</Text>
 
       <View style={styles.segment}>
-        {(['codes', 'lights'] as const).map((t) => (
+        {(['lights', 'codes'] as const).map((t) => (
           <Pressable key={t} onPress={() => setTab(t)} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} style={[styles.segBtn, tab === t && styles.segOn]}>
             <Text style={[styles.segText, tab === t && styles.segTextOn]}>
               {t === 'codes' ? `Fault codes · ${codeCount()}` : `Dashboard lights · ${DASHBOARD_LIGHTS.length}`}
@@ -71,7 +71,7 @@ export function LibraryScreen({ onAskAi }: { onAskAi: (entry: DtcEntry) => void 
       {tab === 'codes' ? (
         <View style={styles.chips}>
           {(['All', ...URGENCIES] as const).map((u) => (
-            <Pressable key={u} onPress={() => setUrgency(u)} style={[styles.chip, urgency === u && styles.chipOn]}>
+            <Pressable hitSlop={2} key={u} onPress={() => setUrgency(u)} style={[styles.chip, urgency === u && styles.chipOn]}>
               <Text style={[styles.chipText, urgency === u && styles.chipTextOn]}>{u}</Text>
             </Pressable>
           ))}
@@ -147,7 +147,7 @@ function CodeRow({ entry, onPress }: { entry: DtcEntry; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" style={styles.row}>
       <View style={styles.rowMain}>
-        <Text style={[styles.code, { color: u.accent }]}>{entry.code}</Text>
+        <Text style={[styles.code, { color: u.fg }]}>{entry.code}</Text>
         <Text style={styles.rowTitle} numberOfLines={2}>
           {entry.short_description}
         </Text>
@@ -204,7 +204,7 @@ const useStyles = makeStyles((t) => {
   return {
     list: { width: '100%', maxWidth: 520, alignSelf: 'center', paddingHorizontal: 22, paddingBottom: 24 },
     header: { gap: 10, paddingTop: 8, paddingBottom: 12 },
-    overline: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4, color: c.muted },
+    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text },
 
     segment: { flexDirection: 'row', backgroundColor: c.raised, borderRadius: 12, padding: 3, marginTop: 4 },
@@ -217,7 +217,7 @@ const useStyles = makeStyles((t) => {
     searchInput: { flex: 1, fontFamily: fonts.ui, fontSize: 14, color: c.text, paddingVertical: 12 },
 
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    chip: { borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+    chip: { borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, minHeight: 44, justifyContent: 'center' },
     chipOn: { backgroundColor: c.ink, borderColor: c.ink },
     chipText: { fontFamily: fonts.mono, fontSize: 11, color: c.text },
     chipTextOn: { color: c.onInk },
@@ -226,7 +226,7 @@ const useStyles = makeStyles((t) => {
     legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     legendDot: { width: 9, height: 9, borderRadius: 5 },
     legendText: { fontFamily: fonts.ui, fontSize: 11, color: c.muted },
-    count: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1, color: c.muted, marginTop: 2 },
+    count: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1, color: c.muted, marginTop: 2 },
 
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 14, padding: 14 },
     rowMain: { flex: 1, gap: 2 },
@@ -234,7 +234,7 @@ const useStyles = makeStyles((t) => {
     rowTitle: { fontFamily: fonts.uiBold, fontSize: 14, color: c.text },
     rowSub: { fontFamily: fonts.ui, fontSize: 11, color: c.muted },
     pill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
-    pillText: { fontFamily: fonts.mono, fontSize: 8, letterSpacing: 0.8 },
+    pillText: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.8 },
 
     lightCard: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 16, padding: 14, ...t.shadow },
     lightTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },

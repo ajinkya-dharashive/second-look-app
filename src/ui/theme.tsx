@@ -35,13 +35,13 @@ const light: Palette = {
   paper: '#f2f0e8',
   surface: '#fbfaf5',
   raised: '#f3f1e9',
-  muted: '#777a70',
+  muted: '#5d6056',
   line: '#deddd4',
   lime: '#d7ff45',
   limeBusy: '#e8ff91',
   blue: '#5c9eff',
   orange: '#ff9e58',
-  danger: '#e9683a',
+  danger: '#b9421a',
 };
 
 const dark: Palette = {
@@ -66,10 +66,10 @@ export const palettes: Record<Scheme, Palette> = { light, dark };
 type UrgencyColors = { bg: string; fg: string; accent: string };
 
 const urgencyLight: Record<Urgency, UrgencyColors> = {
-  Critical: { bg: '#fee7de', fg: '#e9683a', accent: '#e9683a' },
-  Moderate: { bg: 'rgba(255,158,88,0.16)', fg: '#d56b20', accent: '#ff9e58' },
-  Low: { bg: '#e4ead8', fg: '#657642', accent: '#657642' },
-  Informational: { bg: 'rgba(92,158,255,0.14)', fg: '#367bdc', accent: '#5c9eff' },
+  Critical: { bg: '#fee7de', fg: '#b9421a', accent: '#e9683a' },
+  Moderate: { bg: 'rgba(255,158,88,0.16)', fg: '#9a4a0a', accent: '#ff9e58' },
+  Low: { bg: '#e4ead8', fg: '#4a5a2c', accent: '#657642' },
+  Informational: { bg: 'rgba(92,158,255,0.14)', fg: '#1f5fb8', accent: '#5c9eff' },
 };
 
 const urgencyDark: Record<Urgency, UrgencyColors> = {

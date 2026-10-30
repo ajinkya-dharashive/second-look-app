@@ -13,6 +13,16 @@ export interface Vehicle {
   /** ISO dates (YYYY-MM-DD), empty when not set. */
   pucExpiry: string;
   insuranceExpiry: string;
+  /** Number plate, upper case with no spaces (e.g. MH12AB1234). Required when saving the vehicle form. */
+  registrationNumber: string;
+  /** Last things the owner noted from the FASTag and e-challan checks; typed in by hand, never fetched. */
+  fastagBalance: string;
+  /** ISO date the FASTag balance was noted, '' when not set. */
+  fastagChecked: string;
+  challanStatus: '' | 'none' | 'pending';
+  challanChecked: string;
+  /** Kilometres as typed by the owner ('' when unknown). Most cars do not report it over OBD2. */
+  odometerKm: string;
 }
 
 export const MAX_ID_LENGTH = 25;
@@ -27,6 +37,12 @@ export const EMPTY_VEHICLE: Vehicle = {
   engineNumber: '',
   pucExpiry: '',
   insuranceExpiry: '',
+  registrationNumber: '',
+  fastagBalance: '',
+  fastagChecked: '',
+  challanStatus: '',
+  challanChecked: '',
+  odometerKm: '',
 };
 
 export const newVehicleId = () => `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -56,7 +72,25 @@ export function cleanId(text: string): string {
   return text.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, MAX_ID_LENGTH);
 }
 
-/** Short line for the Home chip: the chassis number, else the engine number, else empty. */
+/** Short line for the Home chip and lists: the registration number, else the chassis number, else the engine number, else empty. */
 export function vehicleIdLine(v: Vehicle): string {
-  return v.chassisNumber || v.engineNumber;
+  return v.registrationNumber || v.chassisNumber || v.engineNumber;
+}
+
+export const MAX_REGISTRATION_LENGTH = 12;
+
+/** Tidies a number plate as typed: upper case, letters and digits only. "mh 12-ab 1234" becomes "MH12AB1234". */
+export function cleanRegistration(text: string): string {
+  return text.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, MAX_REGISTRATION_LENGTH);
+}
+
+// State letters, district number, up to three series letters, then the number (MH12AB1234, DL1CAB1234, MH121234).
+const STANDARD_PLATE = /^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}$/;
+// Bharat series: year, BH, four digits, one or two letters (22BH1234AA).
+const BHARAT_PLATE = /^\d{2}BH\d{4}[A-Z]{1,2}$/;
+
+/** True for the usual Indian plate shapes. Used only to catch typing slips, so it is deliberately not strict about which states exist. */
+export function isValidRegistration(text: string): boolean {
+  const plate = cleanRegistration(text);
+  return STANDARD_PLATE.test(plate) || BHARAT_PLATE.test(plate);
 }

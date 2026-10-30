@@ -28,7 +28,7 @@ export function DtcModal({ entry, onClose, onAsk }: Props) {
                 <Icon name="warning" size={22} color={u.accent} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.code, { color: u.accent }]}>{entry.code}</Text>
+                <Text style={[styles.code, { color: u.fg }]}>{entry.code}</Text>
                 <Text style={styles.title}>{entry.short_description}</Text>
               </View>
               <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} style={styles.close}>
@@ -89,7 +89,7 @@ const useStyles = makeStyles((t) => {
     title: { fontFamily: fonts.uiBold, fontSize: 16, letterSpacing: -0.3, color: c.text, marginTop: 2 },
     close: { width: 32, height: 32, borderRadius: 10, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
     pill: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
-    pillText: { fontFamily: fonts.mono, fontSize: 9, letterSpacing: 0.9 },
+    pillText: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.9 },
     body: { flexGrow: 0 },
     head2: { fontFamily: fonts.uiBold, fontSize: 12, color: c.text, marginBottom: 4 },
     text: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21, color: c.muted },

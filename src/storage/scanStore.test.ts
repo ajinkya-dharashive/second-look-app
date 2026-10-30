@@ -5,7 +5,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 
 import { ScanResult } from '../obd/scanner';
-import { loadHistory, MAX_HISTORY, saveHistory, withScan } from './scanStore';
+import { loadHistory, MAX_HISTORY, saveHistory, scansFor, scansUpTo, withScan } from './scanStore';
 
 const scan = (timestamp: number): ScanResult => ({
   timestamp,
@@ -27,6 +27,29 @@ describe('withScan', () => {
     for (let i = 0; i < MAX_HISTORY + 5; i++) h = withScan(h, scan(i));
     expect(h).toHaveLength(MAX_HISTORY);
     expect(h[0].timestamp).toBe(MAX_HISTORY + 4);
+  });
+});
+
+describe('scansFor and scansUpTo', () => {
+  const mk = (timestamp: number, vehicleId?: string, vehicle?: string): ScanResult => ({ ...scan(timestamp), vehicleId, vehicle });
+  const all = [mk(4, 'b'), mk(3, 'a'), mk(2, 'b'), mk(1, 'a')];
+
+  test('scansFor keeps one vehicle, newest first', () => {
+    expect(scansFor(all, { id: 'a', label: null }).map((s) => s.timestamp)).toEqual([3, 1]);
+  });
+
+  test('scansUpTo gives what was known at that scan, for the same car', () => {
+    expect(scansUpTo(all, all[1]).map((s) => s.timestamp)).toEqual([3, 1]);
+    expect(scansUpTo(all, all[0]).map((s) => s.timestamp)).toEqual([4, 2]);
+  });
+
+  test('older scans without an id are matched by label', () => {
+    const old = [mk(3, undefined, 'Civic'), mk(2, undefined, 'Polo'), mk(1, undefined, 'Civic')];
+    expect(scansUpTo(old, old[0]).map((s) => s.timestamp)).toEqual([3, 1]);
+  });
+
+  test('a scan that is not in the history is still included', () => {
+    expect(scansUpTo([mk(1, 'a')], mk(2, 'a')).map((s) => s.timestamp)).toEqual([2, 1]);
   });
 });
 

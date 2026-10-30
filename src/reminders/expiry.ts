@@ -29,6 +29,17 @@ export function parseDate(input: string): string | null {
   return `${year}-${pad(month)}-${pad(day)}`;
 }
 
+/** A local calendar date as "YYYY-MM-DD", from a Date (such as one chosen in a date picker). */
+export function dateToIso(d: Date): string {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** "14/11/2026" -> that day as a local Date, or null when it is not a real date. Used to start a date picker on what is typed. */
+export function textToDate(text: string): Date | null {
+  const iso = parseDate(text);
+  return iso ? isoToDate(iso) : null;
+}
+
 /** "2026-11-14" -> "14/11/2026"; empty string for anything that is not a stored date. */
 export function formatDate(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);

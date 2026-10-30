@@ -1,4 +1,4 @@
-import { describeExpiry, daysUntil, dueItems, expiryStatus, formatDate, maskDate, parseDate, reminderTime } from './expiry';
+import { dateToIso, describeExpiry, daysUntil, dueItems, expiryStatus, formatDate, maskDate, parseDate, reminderTime, textToDate } from './expiry';
 
 // Local-time dates throughout, matching how the app reads them.
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h, 0, 0);
@@ -100,5 +100,17 @@ describe('dueItems', () => {
 
   test('skips documents that are far off or not set', () => {
     expect(dueItems({ pucExpiry: '2027-03-01', insuranceExpiry: '' }, now)).toEqual([]);
+  });
+});
+
+describe('picker helpers', () => {
+  test('dateToIso uses the local calendar day', () => {
+    expect(dateToIso(at(2026, 11, 4, 23))).toBe('2026-11-04');
+    expect(dateToIso(new Date(2026, 0, 1, 0, 5))).toBe('2026-01-01');
+  });
+  test('textToDate reads a typed date, or null', () => {
+    expect(textToDate('14/11/2026')?.getTime()).toBe(new Date(2026, 10, 14).getTime());
+    expect(textToDate('31/02/2026')).toBeNull();
+    expect(textToDate('')).toBeNull();
   });
 });
