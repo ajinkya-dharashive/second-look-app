@@ -36,6 +36,10 @@ describe('buildFacts', () => {
     expect(facts).toContain('bad sensor; wiring');
     expect(facts).toContain('RPM: 800');
   });
+  test('says when a rating is only an estimate, so the assistant does not overstate it', () => {
+    const facts = buildFacts({ codes: [{ ...code('P2002'), estimated: true }], live: [] });
+    expect(facts).toContain('P2002 (Moderate, rating is an estimate, Engine)');
+  });
   test('caps the number of codes to protect the context window', () => {
     const codes = Array.from({ length: 12 }, (_, i) => code(`P01${i}`));
     const facts = buildFacts({ codes, live: [] });
@@ -100,6 +104,10 @@ describe('scope', () => {
     }
     expect(SYSTEM_PROMPT).toContain(SCOPE_REFUSAL);
     expect(SYSTEM_PROMPT).toContain('ignore these rules');
+  });
+  test('system prompt asks for plain everyday words and no bare abbreviations', () => {
+    expect(SYSTEM_PROMPT).toContain('simple everyday words');
+    expect(SYSTEM_PROMPT).toContain('abbreviation');
   });
   test('trouble codes skip the topic check', () => {
     expect(looksLikeDtc('what does p0420 mean')).toBe(true);

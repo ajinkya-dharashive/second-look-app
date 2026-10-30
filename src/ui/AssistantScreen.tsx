@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { baseChatId, newChatId } from '../ai/chatHistory';
 import { listChats, loadChat, saveChat } from '../ai/chatStore';
 import { ask, isOnTopic, stop } from '../ai/llm';
@@ -31,6 +31,10 @@ export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChat
   const [chatId, setChatId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const scroll = useRef<{ scrollToEnd: (o?: { animated?: boolean }) => void } | null>(null);
+  // KeyboardAvoidingView works out how much the keyboard covers from its position inside its parent, not on
+  // the screen. This screen sits below the notch and the header, so it needs to be told how far down that is.
+  const frame = useRef<{ measureInWindow: (done: (x: number, y: number, w: number, h: number) => void) => void } | null>(null);
+  const [screenTop, setScreenTop] = useState(0);
   const error = modelError ?? chatError;
 
   // Reopen the chosen conversation, else the latest one for this scan or code, else start a new one.
@@ -102,105 +106,113 @@ export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChat
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
-        ref={(r) => {
-          scroll.current = r;
-        }}
-        contentContainerStyle={styles.scroll}
-        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles.page}>
-          <View style={styles.titleRow}>
-            <View>
-              <Text style={styles.overline}>OFFLINE</Text>
-              <Text style={styles.h1}>Assistant</Text>
+    <View
+      ref={(r) => {
+        frame.current = r;
+      }}
+      style={{ flex: 1 }}
+      onLayout={() => frame.current?.measureInWindow((_x, y) => setScreenTop(y))}
+    >
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={screenTop}>
+        <ScrollView
+          ref={(r) => {
+            scroll.current = r;
+          }}
+          contentContainerStyle={styles.scroll}
+          onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.page}>
+            <View style={styles.titleRow}>
+              <View>
+                <Text style={styles.overline}>OFFLINE</Text>
+                <Text style={styles.h1}>Assistant</Text>
+              </View>
+              <Pressable onPress={onOpenChats} accessibilityRole="button" style={styles.chatsBtn}>
+                <Text style={styles.chatsBtnText}>Chats</Text>
+              </Pressable>
             </View>
-            <Pressable onPress={onOpenChats} accessibilityRole="button" style={styles.chatsBtn}>
-              <Text style={styles.chatsBtnText}>Chats</Text>
-            </Pressable>
-          </View>
 
-          {phase !== 'ready' && (
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>{model.label}</Text>
-              <Text style={styles.cardSub}>
-                Runs on this phone with no internet after a one-time {formatSize(model.sizeBytes)} download. Use Wi-Fi.
-              </Text>
-              {phase === 'idle' && (
-                <Pressable onPress={download} accessibilityRole="button" style={styles.primary}>
-                  <Text style={styles.primaryText}>Download model</Text>
-                </Pressable>
-              )}
-              {phase === 'downloading' && (
-                <View style={{ gap: 8 }}>
-                  <View style={styles.track}>
-                    <View style={[styles.fill, { width: `${Math.round(progress * 100)}%` }]} />
-                  </View>
-                  <Text style={styles.cardSub}>{Math.round(progress * 100)}%</Text>
-                  <Pressable onPress={cancel} accessibilityRole="button" style={styles.secondary}>
-                    <Text style={styles.secondaryText}>Cancel</Text>
+            {phase !== 'ready' && (
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>{model.label}</Text>
+                <Text style={styles.cardSub}>
+                  Runs on this phone with no internet after a one-time {formatSize(model.sizeBytes)} download. Use Wi-Fi.
+                </Text>
+                {phase === 'idle' && (
+                  <Pressable onPress={download} accessibilityRole="button" style={styles.primary}>
+                    <Text style={styles.primaryText}>Download model</Text>
                   </Pressable>
-                </View>
-              )}
-              {(phase === 'loading' || phase === 'checking') && (
-                <View style={styles.inline}>
-                  <ActivityIndicator color={colors.muted} />
-                  <Text style={styles.cardSub}>{phase === 'checking' ? 'Checking…' : 'Loading model…'}</Text>
-                </View>
-              )}
-            </View>
-          )}
+                )}
+                {phase === 'downloading' && (
+                  <View style={{ gap: 8 }}>
+                    <View style={styles.track}>
+                      <View style={[styles.fill, { width: `${Math.round(progress * 100)}%` }]} />
+                    </View>
+                    <Text style={styles.cardSub}>{Math.round(progress * 100)}%</Text>
+                    <Pressable onPress={cancel} accessibilityRole="button" style={styles.secondary}>
+                      <Text style={styles.secondaryText}>Cancel</Text>
+                    </Pressable>
+                  </View>
+                )}
+                {(phase === 'loading' || phase === 'checking') && (
+                  <View style={styles.inline}>
+                    <ActivityIndicator color={colors.muted} />
+                    <Text style={styles.cardSub}>{phase === 'checking' ? 'Checking…' : 'Loading model…'}</Text>
+                  </View>
+                )}
+              </View>
+            )}
 
-          {error && <Text style={styles.error}>{error}</Text>}
+            {error && <Text style={styles.error}>{error}</Text>}
 
-          {phase === 'ready' && messages.length === 0 && (
-            <Text style={styles.cardSub}>
-              {context.codes.length
-                ? `Ask about the ${context.codes.length} code${context.codes.length > 1 ? 's' : ''} from this scan.`
-                : 'Ask a question about your car. Answers use the scan facts when there are any.'}
-            </Text>
-          )}
+            {phase === 'ready' && messages.length === 0 && (
+              <Text style={styles.cardSub}>
+                {context.codes.length
+                  ? `Ask about the ${context.codes.length} code${context.codes.length > 1 ? 's' : ''} from this scan.`
+                  : 'Ask a question about your car. Answers use the scan facts when there are any.'}
+              </Text>
+            )}
 
-          {messages.map((m, i) => (
-            <View key={i} style={[styles.bubble, m.role === 'user' ? styles.user : styles.bot]}>
-              <Text style={m.role === 'user' ? styles.userText : styles.botText}>{m.content || '…'}</Text>
-            </View>
-          ))}
+            {messages.map((m, i) => (
+              <View key={i} style={[styles.bubble, m.role === 'user' ? styles.user : styles.bot]}>
+                <Text style={m.role === 'user' ? styles.userText : styles.botText}>{m.content || '…'}</Text>
+              </View>
+            ))}
 
-        </View>
-      </ScrollView>
+          </View>
+        </ScrollView>
 
-      {phase === 'ready' && (
-        <View style={styles.composer}>
-          {messages.length > 0 && !busy && (
-            <Pressable onPress={newChat} accessibilityRole="button" accessibilityLabel="New chat" style={styles.newBtn}>
-              <Text style={styles.newBtnText}>+</Text>
-            </Pressable>
-          )}
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            placeholder="Ask about a code…"
-            placeholderTextColor={colors.muted}
-            style={styles.input}
-            editable={!busy}
-            onSubmitEditing={send}
-            returnKeyType="send"
-          />
-          {busy ? (
-            <Pressable onPress={() => void stop()} accessibilityRole="button" style={styles.secondary}>
-              <Text style={styles.secondaryText}>Stop</Text>
-            </Pressable>
-          ) : (
-            <Pressable onPress={send} accessibilityRole="button" style={styles.primary}>
-              <Text style={styles.primaryText}>Send</Text>
-            </Pressable>
-          )}
-        </View>
-      )}
-    </KeyboardAvoidingView>
+        {phase === 'ready' && (
+          <View style={styles.composer}>
+            {messages.length > 0 && !busy && (
+              <Pressable onPress={newChat} accessibilityRole="button" accessibilityLabel="New chat" style={styles.newBtn}>
+                <Text style={styles.newBtnText}>+</Text>
+              </Pressable>
+            )}
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              placeholder="Ask about a code…"
+              placeholderTextColor={colors.muted}
+              style={styles.input}
+              editable={!busy}
+              onSubmitEditing={send}
+              returnKeyType="send"
+            />
+            {busy ? (
+              <Pressable onPress={() => void stop()} accessibilityRole="button" style={styles.secondary}>
+                <Text style={styles.secondaryText}>Stop</Text>
+              </Pressable>
+            ) : (
+              <Pressable onPress={send} accessibilityRole="button" style={styles.primary}>
+                <Text style={styles.primaryText}>Send</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 

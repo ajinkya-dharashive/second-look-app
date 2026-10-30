@@ -1,12 +1,12 @@
 jest.mock('@react-native-async-storage/async-storage', () => ({}));
 
 import { DASHBOARD_LIGHTS, filterLights } from './dashboard/dashboardLights';
-import { allEntries } from './dtc/dtcDatabase';
+import { curatedEntries } from './dtc/dtcDatabase';
 import { filterCodes } from './dtc/search';
 import { EMPTY_PROFILE, firstName, initials, isValidEmail } from './storage/profileStore';
 
 describe('filterCodes', () => {
-  const all = allEntries();
+  const all = curatedEntries();
 
   test('no query returns everything, sorted by code', () => {
     const r = filterCodes(all, '');

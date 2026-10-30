@@ -40,6 +40,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "./plugins/withIosBuildFixes",
       "expo-font",
       "expo-notifications",
       [
@@ -49,7 +50,8 @@
           "bluetoothAlwaysPermission": "Allow $(PRODUCT_NAME) to connect to your OBD2 adapter"
         }
       ],
-      "llama.rn"
+      "llama.rn",
+      "expo-sqlite"
     ],
     "extra": {
       "eas": {

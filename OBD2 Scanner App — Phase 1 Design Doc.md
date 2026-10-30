@@ -41,7 +41,7 @@ src/
     scanner.ts               # runScan, clearCodes, ScanResult, ScanError
     health.ts                # health score and severity ordering
   dtc/
-    dtc_codes.json           # bundled dataset (209 codes)
+    dtc_codes.json           # the 209 hand-written codes; also the source for tests and the web build
     dtcDatabase.ts           # loads the dataset, lookupDtc with fallback
     search.ts                # library search and urgency filter
   dashboard/
@@ -148,7 +148,7 @@ On Android the hardware back button does the same: pages return to where they we
 
 ## DTC database schema
 
-Stored as a bundled `src/dtc/dtc_codes.json` — loaded once at startup into an in-memory map keyed by code for O(1) lookup. Moves to SQLite only if the dataset grows well past the generic P0xxx set (Phase 2+, out of scope here).
+The phone reads `assets/dtc.db`, a SQLite file bundled with the app and read with `expo-sqlite` (see "Fault-code database" below). The 209 hand-written codes in `src/dtc/dtc_codes.json` remain the source of truth for those entries, and also back the tests and the web build.
 
 | Field | Type | Example |
 | --- | --- | --- |
@@ -295,11 +295,49 @@ A menu with three rows: Profile (name and initials), Vehicles (the active vehicl
 - `src/log/report.ts` builds the plain-text report: app version, phone and OS, connection mode and adapter or address, active vehicle name, the last 5 scans, then the log. The profile, chassis and engine numbers are left out. The log part is trimmed, oldest lines first, to stay under 120,000 characters, since the Android share sheet fails on very large text.
 - `src/log/share.ts` sends it to the share sheet (Copy, Drive, email, chat); in a browser it is copied to the clipboard instead. Entry points: Settings › Diagnostics (Share report, Clear log) and the error page after a failed scan.
 
+## On-device assistant (Phase 2, first slice: built)
+
+An offline chat assistant that explains the fault codes and live data from a scan. Nothing leaves the phone.
+
+- **Runtime:** `llama.rn` (llama.cpp) running a quantized GGUF model. This replaced the Google AI Edge bridge named below, which has no React Native binding. iOS uses Metal; Android uses the CPU. It needs a development build, not Expo Go.
+- **Models** (`src/ai/models.ts`): Gemma 3 1B Instruct Q4_K_M (about 769 MB) on phones with 3.5 GB RAM or more, otherwise Qwen 2.5 0.5B Instruct Q4_K_M (about 469 MB). Downloaded once on demand into the app's documents folder (`src/ai/modelStore.ts`); a file counts as ready only when its size matches. Not bundled in the app.
+- **Grounding** (`src/ai/prompt.ts`): every question carries a system prompt plus the scan's facts (vehicle, each code with its explanation, causes and urgency from `dtc_codes.json`, and live readings). Only the last 6 messages are sent, so the 2,048-token context holds.
+- **Scope:** the assistant answers only vehicle topics (fault codes, dashboard lights, sensors and live data, servicing, repairs, road safety). Two layers enforce it: the system prompt, and a one-word YES/NO topic check before each question (`isOnTopic` in `src/ai/llm.ts`). Messages containing a trouble code skip the check; a failed check lets the question through to the scoped prompt. A 1B model is not watertight against a determined user.
+- **Saved chats** (`src/ai/chatHistory.ts`, `chatStore.ts`): AsyncStorage, one record per conversation under `ai.chat.<base>~<time>`. The base is `scan-<timestamp>`, `code-<CODE>` or `general`, so one scan or code can hold several conversations. At most 40 messages are kept per chat. Chats saved in the earlier formats (a bare array, no `~` suffix) still open.
+- **Screens:** Ask AI tab in the bottom nav (general chat); "Ask AI about this scan" on the results page; "Ask AI about this code" in the code dialog (from Home and the Library, with a pre-filled question); Chats list (resume any conversation); Settings > Manage AI (model download and delete, device memory, delete all chats). The `+` beside the input starts a new conversation without deleting the old one.
+- **Known library bug:** `expo-file-system` 58.0.13 throws "Cannot convert N to BigInt" for `File.size` and for download progress events. The code avoids both: sizes come from the legacy `getInfoAsync`, and download progress is polled instead of using `onProgress`.
+
+### iOS build
+
+iOS is now built (the Phase 1 PRD listed it as out of scope). Notes that matter when rebuilding:
+
+- Run `expo run:ios --device <id>` with `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8`, or CocoaPods fails with an encoding error.
+- `plugins/withIosBuildFixes.js` (first in the `app.json` plugin list) removes the push entitlement that `expo-notifications` adds, because the app uses only local notifications and free Apple teams cannot sign the push capability, and raises old pod deployment targets to iOS 15.1, which Xcode 27 requires.
+- `react-native-safe-area-context` supplies the iPhone notch and home-indicator insets.
+- With a free Apple team the installed app expires after 7 days.
+
+## Fault-code database (Phase 2)
+
+The library grew from 209 hand-written codes to 9,533 by importing the open **OBDex** list (CC0, https://github.com/foerbsnavi/obdex: P0, P2, P3, B0, C0, U0 and U3 generic codes). Manufacturer-specific codes (P1xxx and similar) are deliberately not covered: no open list exists, and guessing a maker's meaning is worse than saying we do not know.
+
+- **Build:** `npm run build:dtc -- <path to OBDex generic.min.json>` writes `assets/dtc.db` (about 3.9 MB; Node 24 or newer). It maps each OBDex entry (`src/dtc/importMap.ts`), then lets the 209 hand-written entries override. Re-run it and bump `DTC_DB_NAME` in `src/dtc/dtcSqlite.ts` whenever the database changes, so phones that already have the old copy fetch the new one.
+- **Table `dtc`:** `code` (primary key), `short_description`, `explanation`, `likely_causes` (JSON list), `urgency`, `category`, plus `source` (`curated` or `imported`), `estimated`, `reviewed` and `plain` (each 0 or 1). Table `meta` holds the count and the credit line.
+- **Plain words:** `src/dtc/plainWords.ts` turns technical shorthand into everyday words at build time (ECM becomes "engine computer", MIL becomes "check engine light", about 60 more) and cuts explanations to whole sentences within 320 characters. An entry still containing a shorthand the glossary does not know gets `plain = 0`; the app then shows a note and the button reads "Explain in simple words", which opens the assistant with a request for very simple wording.
+- **Estimated urgency:** OBDex has no urgency, so `estimateUrgency` uses rules. Critical for faults that can stop or damage the engine or affect brakes, steering, gearbox or airbags (by title, and by safety wording in the description); Low only for emissions-only faults where the car is not expected to limp; Informational for reserved codes; everything else Moderate, never Low when unclear. Checked against the 209 hand-rated codes: 134 match exactly and the other 75 are rated more cautiously by the rules, none lower. The rules were tuned on those same 209, so they are probably less accurate on the rest; 1,250 imported codes come out Critical, 7,792 Moderate, 471 Low and 20 Informational. Estimated ratings are marked as such on screen and in the assistant's facts.
+- **Review status:** only 3,000 of the 9,533 OBDex entries carry a review date. Unreviewed entries say so on screen ("has not been double-checked").
+- **Lookup layer:** `src/dtc/dtcDatabase.ts` holds a swappable store. By default it uses the hand-written list (tests, web); `DtcDatabaseGate` copies the bundled database into place on first launch, opens it, and installs `createSqliteStore`. If the database fails to open, the app starts anyway with the hand-written list. Calls stay synchronous (`getFirstSync`, `getAllSync`); a search over all codes takes a few milliseconds. The library lists at most 150 matches and says how many more there are.
+- **Codes we do not know:** a maker-specific code says the car's maker decides its meaning and, when the vehicle's make is known, names it (for example "ask a Honda workshop"). A standard code with no entry says there are no details yet.
+- **Credit:** a line in the library footer credits OBDex (CC0 does not require this).
+- **Tests:** `dtcSqlite.test.ts` runs the phone's queries against the real shipped `assets/dtc.db` using Node's built-in SQLite, including a check that no imported entry still contains shorthand the glossary covers.
+
+## Scan progress in plain words
+
+While a scan runs, the Home card lists the checks in order, each in everyday words: connecting to your scanner, waking up the car's computer, looking for problems, checking how the engine is doing. The current check explains what is happening and why; finished ones show a tick. The wording lives in `src/obd/scanSteps.ts`, and a test checks that no technical shorthand (OBD, ELM, PID, ECU, CAN and so on) reaches the screen. The assistant is likewise told to use simple everyday words and never leave an abbreviation unexplained.
+
 ## Extension points for Phase 2
 
 - Chat UI slots onto the run details page and the code dialog, fed the same parsed DTCs and live PIDs as context for the Gemma model
 - Native platform-channel bridge to Google AI Edge sits alongside `ble/` and `obd/` without touching them
-- DTC store migrates from bundled JSON to SQLite once P1xxx and the long tail of P0xxx codes are added
 - "Questions to ask your mechanic" per code, in line with the product goal of an informed owner
 - iOS build mirrors the Android native bridge once the Android path is proven
 - Classic Bluetooth (Android only) as a third transport behind the same interface

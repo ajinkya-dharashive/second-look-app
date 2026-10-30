@@ -1,5 +1,6 @@
 import { ObdTransport, TransportError } from '../ble/transport';
 import { DtcEntry, lookupDtc } from '../dtc/dtcDatabase';
+import { ScanStepId } from './scanSteps';
 import { log } from '../log/logger';
 import { parseCoolantTemp, parseDtcs, parseRpm, parseSpeed } from './obdParser';
 
@@ -52,14 +53,16 @@ async function readLive(t: ObdTransport): Promise<LiveData> {
   return { rpm, coolantC, speedKmh };
 }
 
-/** One full scan cycle: connect, init (retried once), Mode 03, live PIDs, lookup. */
+/** One full scan cycle: connect, wake the car's computer (retried once), read codes, read live data, look the codes up. */
 export async function runScan(
   t: ObdTransport,
-  onStatus: (status: string) => void = () => {},
+  onStatus: (step: ScanStepId) => void = () => {},
+  /** The vehicle's make, so a code only its maker defines can say whose manual to check. */
+  make?: string,
 ): Promise<ScanResult> {
   try {
     log('scan', 'scan started');
-    onStatus('Connecting');
+    onStatus('connect');
     try {
       await t.connect();
     } catch (e) {
@@ -70,16 +73,18 @@ export async function runScan(
       throw new ScanError('connect', 'Device not found');
     }
 
-    onStatus('Reading systems');
+    onStatus('wake');
     if (!(await initAdapter(t)) && !(await initAdapter(t))) {
       throw new ScanError('init', 'Adapter did not respond');
     }
 
+    onStatus('codes');
     // An empty Mode 03 reply is "no codes", not an error.
-    const codes = parseDtcs(await t.send('03')).map(lookupDtc);
+    const codes = parseDtcs(await t.send('03')).map((c) => lookupDtc(c, make));
     log('scan', `codes: ${codes.length === 0 ? 'none' : codes.map((c) => c.code).join(' ')}`);
 
     let live: LiveData = { rpm: null, coolantC: null, speedKmh: null };
+    onStatus('live');
     try {
       live = await readLive(t);
     } catch (e) {

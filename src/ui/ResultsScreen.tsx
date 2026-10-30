@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { DtcEntry } from '../dtc/dtcDatabase';
 import { ScanResult } from '../obd/scanner';
+import { EntryNotes } from './EntryNotes';
 import { fonts, makeStyles, useTheme } from './theme';
 
 interface Props {
@@ -158,6 +159,7 @@ function DtcRow({ entry }: { entry: DtcEntry }) {
               ))}
             </>
           )}
+          <EntryNotes entry={entry} />
         </View>
       )}
     </View>

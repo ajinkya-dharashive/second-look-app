@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { DASHBOARD_LIGHTS, DashboardLight, filterLights, LightLevel } from '../dashboard/dashboardLights';
-import { allEntries, DtcEntry, URGENCIES } from '../dtc/dtcDatabase';
-import { filterCodes, UrgencyFilter } from '../dtc/search';
+import { codeCount, DtcEntry, searchCodes, URGENCIES } from '../dtc/dtcDatabase';
+import { UrgencyFilter } from '../dtc/search';
 import { DashboardIcon, useLightColors } from './DashboardIcon';
 import { DtcModal } from './DtcModal';
 import { Icon } from './icons';
@@ -16,6 +16,9 @@ const LEVEL: Record<LightLevel, { label: string; urgency: 'Critical' | 'Moderate
   info: { label: 'INFO', urgency: 'Informational' },
 };
 
+/** Most codes listed at once; the full list is thousands long and nobody scrolls it. */
+const MAX_SHOWN = 150;
+
 export function LibraryScreen({ onAskAi }: { onAskAi: (entry: DtcEntry) => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -26,8 +29,9 @@ export function LibraryScreen({ onAskAi }: { onAskAi: (entry: DtcEntry) => void 
   const [selected, setSelected] = useState<DtcEntry | null>(null);
   const [openLight, setOpenLight] = useState<string | null>(null);
 
-  const entries = useMemo(() => allEntries(), []);
-  const codes = useMemo(() => filterCodes(entries, query, urgency), [entries, query, urgency]);
+  // With thousands of codes only the first batch is listed; typing narrows it down.
+  const found = useMemo(() => searchCodes(query, urgency, MAX_SHOWN), [query, urgency]);
+  const codes = found.entries;
   const lights = useMemo(() => filterLights(DASHBOARD_LIGHTS, query), [query]);
 
   const header = (
@@ -39,7 +43,7 @@ export function LibraryScreen({ onAskAi }: { onAskAi: (entry: DtcEntry) => void 
         {(['codes', 'lights'] as const).map((t) => (
           <Pressable key={t} onPress={() => setTab(t)} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} style={[styles.segBtn, tab === t && styles.segOn]}>
             <Text style={[styles.segText, tab === t && styles.segTextOn]}>
-              {t === 'codes' ? `Fault codes · ${entries.length}` : `Dashboard lights · ${DASHBOARD_LIGHTS.length}`}
+              {t === 'codes' ? `Fault codes · ${codeCount()}` : `Dashboard lights · ${DASHBOARD_LIGHTS.length}`}
             </Text>
           </Pressable>
         ))}
@@ -84,7 +88,7 @@ export function LibraryScreen({ onAskAi }: { onAskAi: (entry: DtcEntry) => void 
       )}
 
       <Text style={styles.count}>
-        {tab === 'codes' ? `${codes.length} ${codes.length === 1 ? 'code' : 'codes'}` : `${lights.length} ${lights.length === 1 ? 'light' : 'lights'}`}
+        {tab === 'codes' ? `${found.total} ${found.total === 1 ? 'code' : 'codes'}` : `${lights.length} ${lights.length === 1 ? 'light' : 'lights'}`}
       </Text>
     </View>
   );
@@ -98,6 +102,12 @@ export function LibraryScreen({ onAskAi }: { onAskAi: (entry: DtcEntry) => void 
           ListHeaderComponent={header}
           renderItem={({ item }) => <CodeRow entry={item} onPress={() => setSelected(item)} />}
           ListEmptyComponent={<Empty text="No codes match your search." />}
+          ListFooterComponent={
+            <Text style={styles.disclaimer}>
+              {found.total > codes.length ? `Showing the first ${codes.length} of ${found.total}. Type a code or a word to narrow it down.\n\n` : ''}
+              Many code details come from the free OBDex list (CC0, github.com/foerbsnavi/obdex).
+            </Text>
+          }
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"

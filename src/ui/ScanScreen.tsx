@@ -3,7 +3,8 @@ import { Animated, Easing, Pressable, ScrollView, Text, View } from 'react-nativ
 import { AdapterInfo } from '../ble/bleTransport';
 import { SimScenario } from '../ble/simulatedTransport';
 import { ConnMode } from '../ble/transport';
-import { allEntries, DtcEntry } from '../dtc/dtcDatabase';
+import { codeCount, DtcEntry } from '../dtc/dtcDatabase';
+import { SCAN_STEPS, ScanStepId, stepInfo, stepState } from '../obd/scanSteps';
 import { bySeverity } from '../obd/health';
 import { describeExpiry, formatDate } from '../reminders/expiry';
 import { VehicleDue } from '../storage/garage';
@@ -69,7 +70,8 @@ const SCENARIOS: { key: SimScenario; label: string }[] = [
 
 interface Props {
   scanning: boolean;
-  status: string;
+  /** Which check is running now; empty until the scan reports its first one. */
+  status: ScanStepId | '';
   scenario: SimScenario;
   onScenario: (s: SimScenario) => void;
   onStart: () => void;
@@ -206,7 +208,7 @@ export function ScanScreen({
             </View>
             <View style={styles.connection}>
               <View style={[styles.dot, scanning && styles.dotLive]} />
-              <Text style={styles.connectionText}>{scanning ? status || 'Reading systems' : 'Ready to scan'}</Text>
+              <Text style={styles.connectionText}>{scanning ? stepInfo(status).title : 'Ready to scan'}</Text>
             </View>
           </View>
 
@@ -214,9 +216,33 @@ export function ScanScreen({
           <Text style={styles.heroTitle}>{scanning ? 'Checking your vehicle' : 'Know what your car knows.'}</Text>
           <Text style={styles.heroCopy}>
             {scanning
-              ? 'Reading control modules and checking for active fault codes.'
+              ? 'This usually takes under a minute. Keep the scanner plugged in.'
               : 'Read stored fault codes and get a plain-English explanation and urgency for each.'}
           </Text>
+
+          {scanning && (
+            <View style={styles.steps} accessibilityLiveRegion="polite">
+              {SCAN_STEPS.map((s, i) => {
+                const st = stepState(s.id, status);
+                return (
+                  <View
+                    key={s.id}
+                    style={styles.stepRow}
+                    accessible
+                    accessibilityLabel={`Step ${i + 1} of ${SCAN_STEPS.length}: ${s.title}. ${st === 'done' ? 'Done' : st === 'current' ? s.detail : 'Waiting'}`}
+                  >
+                    <Text style={[styles.stepMark, st === 'waiting' && styles.stepDim]}>
+                      {st === 'done' ? '✓' : st === 'current' ? '●' : '○'}
+                    </Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.stepTitle, st === 'waiting' && styles.stepDim]}>{s.title}</Text>
+                      {st === 'current' && <Text style={styles.stepDetail}>{s.detail}</Text>}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          )}
 
           {scanning && (
             <View style={styles.track}>
@@ -294,7 +320,7 @@ export function ScanScreen({
           <View style={{ flex: 1 }}>
             <Text style={styles.libraryTitle}>Code library</Text>
             <Text style={styles.librarySub}>
-              Look up {allEntries().length} fault codes and what your dashboard lights mean
+              Look up {codeCount().toLocaleString()} fault codes and what your dashboard lights mean
             </Text>
           </View>
           <Icon name="chevron" size={16} color={colors.muted} />
@@ -412,6 +438,12 @@ const useStyles = makeStyles((t) => {
     heroOverline: { fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4, color: '#626b37', marginTop: 34 },
     heroTitle: { fontFamily: fonts.uiBold, fontSize: 28, lineHeight: 32, letterSpacing: -1, color: c.onLime, marginTop: 7, maxWidth: 280 },
     heroCopy: { fontFamily: fonts.ui, fontSize: 13, lineHeight: 21, color: '#555b35', marginTop: 12, maxWidth: 300 },
+    steps: { marginTop: 18, gap: 10 },
+    stepRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+    stepMark: { width: 16, fontFamily: fonts.uiBold, fontSize: 13, lineHeight: 20, color: c.onLime },
+    stepTitle: { fontFamily: fonts.uiBold, fontSize: 14, lineHeight: 20, color: c.onLime },
+    stepDetail: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18, color: '#555b35', marginTop: 2 },
+    stepDim: { opacity: 0.45 },
     track: { height: 4, borderRadius: 2, backgroundColor: 'rgba(23,25,21,0.15)', overflow: 'hidden', marginTop: 24 },
     bar: { position: 'absolute', width: '35%', height: 4, borderRadius: 2, backgroundColor: c.onLime },
     button: { backgroundColor: '#171915', borderRadius: 11, minHeight: 50, alignItems: 'center', justifyContent: 'center', marginTop: 24 },

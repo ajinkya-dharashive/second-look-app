@@ -1,4 +1,4 @@
-import { DtcEntry, Urgency } from './dtcDatabase';
+import type { DtcEntry, Urgency } from './dtcDatabase';
 
 export type UrgencyFilter = Urgency | 'All';
 

@@ -1,5 +1,6 @@
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { DtcEntry } from '../dtc/dtcDatabase';
+import { EntryNotes } from './EntryNotes';
 import { Icon } from './icons';
 import { fonts, makeStyles, useTheme } from './theme';
 
@@ -53,11 +54,12 @@ export function DtcModal({ entry, onClose, onAsk }: Props) {
                   ))}
                 </>
               )}
+              <EntryNotes entry={entry} />
             </ScrollView>
 
             {onAsk && (
               <Pressable onPress={() => onAsk(entry)} accessibilityRole="button" style={styles.ask}>
-                <Text style={styles.askText}>Ask AI about this code</Text>
+                <Text style={styles.askText}>{entry.plain === false ? 'Explain in simple words' : 'Ask AI about this code'}</Text>
               </Pressable>
             )}
           </Pressable>

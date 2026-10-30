@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, BackHandler, Platform, StatusBar as RNStatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { DtcDatabaseGate } from './src/dtc/DtcDatabaseGate';
 import {
   AdapterInfo,
   ADAPTERS_SUPPORTED,
@@ -23,6 +24,7 @@ import { getLog, log, startLogging } from './src/log/logger';
 import { buildReport } from './src/log/report';
 import { deviceSummary, shareReport } from './src/log/share';
 import { clearCodes, runScan, ScanError, ScanResult } from './src/obd/scanner';
+import { ScanStepId } from './src/obd/scanSteps';
 import {
   activeVehicle,
   allDueItems,
@@ -45,6 +47,7 @@ import { ThemeProvider, useTheme } from './src/ui/theme';
 import { baseChatId, codeChatId, GENERAL_CHAT_ID, parseChatId, SavedChat, scanChatId } from './src/ai/chatHistory';
 import { ChatContext, contextFromScan } from './src/ai/prompt';
 import { DtcEntry, lookupDtc } from './src/dtc/dtcDatabase';
+import { starterQuestion } from './src/dtc/entryNotes';
 import { AssistantScreen } from './src/ui/AssistantScreen';
 import { ChatsScreen } from './src/ui/ChatsScreen';
 import { ManageAiScreen } from './src/ui/ManageAiScreen';
@@ -87,7 +90,9 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <AppContent />
+        <DtcDatabaseGate>
+          <AppContent />
+        </DtcDatabaseGate>
       </ThemeProvider>
     </SafeAreaProvider>
   );
@@ -104,7 +109,7 @@ function AppContent() {
   const [assistantBaseId, setAssistantBaseId] = useState(GENERAL_CHAT_ID);
   const [assistantResumeId, setAssistantResumeId] = useState<string | undefined>(undefined);
   const [scanning, setScanning] = useState(false);
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState<ScanStepId | ''>('');
   const [scenario, setScenario] = useState<SimScenario>('twoCodes');
 
   const [history, setHistory] = useState<ScanResult[]>([]);
@@ -222,7 +227,7 @@ function AppContent() {
       { vehicle: active ? vehicleLabel(active) : null, codes: [entry], live: [] },
       codeChatId(entry.code),
       returnTo,
-      `Explain ${entry.code} in simple terms. Is it safe to keep driving?`,
+      starterQuestion(entry),
     );
   }
 
@@ -312,7 +317,7 @@ function AppContent() {
     setScanning(true);
     try {
       const scan: ScanResult = {
-        ...(await runScan(transport, setStatus)),
+        ...(await runScan(transport, setStatus, active?.make)),
         vehicle: active ? vehicleLabel(active) : null,
         vehicleId: active?.id,
       };
