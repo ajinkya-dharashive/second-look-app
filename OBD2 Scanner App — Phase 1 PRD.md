@@ -252,6 +252,8 @@ These build on data the app already stores, so they carry the least risk.
 - Native pickers and share sheets are used on each platform (date picker sheet on iPhone, system dialog on Android); back is the left-edge swipe on iPhone and the system back on Android.
 - Motion is optional: the scan progress bar stands still when Reduce Motion (iPhone) or Remove animations (Android) is on.
 - The AI assistant says it can be wrong and is not a mechanic.
+- Touch feedback follows the platform: an Android ripple, and a brief dimming on iPhone (one shared `Pressable`). Backdrops that dim the whole screen keep the plain one.
+- The logo and name show on Home only. Other pages show a back button; the top-level tabs (Ask AI, Settings) show no bar. Settings is grouped under My vehicle, Tools and App.
 
 ### Open questions
 

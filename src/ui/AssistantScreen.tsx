@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { baseChatId, newChatId } from '../ai/chatHistory';
 import { listChats, loadChat, saveChat } from '../ai/chatStore';
 import { ask, isOnTopic, stop } from '../ai/llm';
 import { formatSize } from '../ai/models';
 import { buildMessages, ChatContext, ChatMessage, SCOPE_REFUSAL } from '../ai/prompt';
 import { useAiModel } from '../ai/useAiModel';
+import { Icon } from './icons';
 import { fonts, makeStyles, useTheme } from './theme';
 
 interface Props {
@@ -114,6 +116,23 @@ export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChat
       onLayout={() => frame.current?.measureInWindow((_x, y) => setScreenTop(y))}
     >
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={screenTop}>
+        <View style={styles.header}>
+          <View style={styles.headerInner}>
+            <View style={styles.titleRow}>
+              <View>
+                <Text style={styles.overline}>OFFLINE</Text>
+                <Text style={styles.h1} accessibilityRole="header">
+                  Assistant
+                </Text>
+              </View>
+              <Pressable onPress={onOpenChats} accessibilityRole="button" accessibilityLabel="Chat history" style={styles.chatsBtn}>
+                <Icon name="history" size={22} color={colors.text} />
+              </Pressable>
+            </View>
+            <Text style={styles.caveat}>Offline helper. It can be wrong, so have serious faults checked by a mechanic.</Text>
+          </View>
+        </View>
+
         <ScrollView
           ref={(r) => {
             scroll.current = r;
@@ -123,18 +142,6 @@ export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChat
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.page}>
-            <View style={styles.titleRow}>
-              <View>
-                <Text style={styles.overline}>OFFLINE</Text>
-                <Text style={styles.h1}>Assistant</Text>
-              </View>
-              <Pressable onPress={onOpenChats} accessibilityRole="button" style={styles.chatsBtn}>
-                <Text style={styles.chatsBtnText}>Chats</Text>
-              </Pressable>
-            </View>
-
-            <Text style={styles.caveat}>Offline helper. It can be wrong, so have serious faults checked by a mechanic.</Text>
-
             {phase !== 'ready' && (
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>{model.label}</Text>
@@ -178,7 +185,9 @@ export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChat
 
             {messages.map((m, i) => (
               <View key={i} style={[styles.bubble, m.role === 'user' ? styles.user : styles.bot]}>
-                <Text style={m.role === 'user' ? styles.userText : styles.botText}>{m.content || '…'}</Text>
+                <Text selectable style={m.role === 'user' ? styles.userText : styles.botText}>
+                  {m.content || '…'}
+                </Text>
               </View>
             ))}
 
@@ -195,20 +204,30 @@ export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChat
             <TextInput
               value={draft}
               onChangeText={setDraft}
-              placeholder="Ask about a code…"
+              placeholder="Ask about your car or a code…"
+              accessibilityLabel="Your question"
               placeholderTextColor={colors.muted}
               style={styles.input}
               editable={!busy}
-              onSubmitEditing={send}
-              returnKeyType="send"
+              multiline
+              // Grows with the question up to a few lines, then scrolls inside the field. Return adds a new
+              // line; the Send button sends.
+              scrollEnabled
             />
             {busy ? (
-              <Pressable onPress={() => void stop()} accessibilityRole="button" style={styles.secondary}>
-                <Text style={styles.secondaryText}>Stop</Text>
+              <Pressable onPress={() => void stop()} accessibilityRole="button" accessibilityLabel="Stop" style={styles.stopBtn}>
+                <Icon name="stop" size={24} color={colors.text} />
               </Pressable>
             ) : (
-              <Pressable onPress={send} accessibilityRole="button" style={styles.primary}>
-                <Text style={styles.primaryText}>Send</Text>
+              <Pressable
+                onPress={send}
+                disabled={draft.trim() === ''}
+                accessibilityRole="button"
+                accessibilityLabel="Send"
+                accessibilityState={{ disabled: draft.trim() === '' }}
+                style={[styles.sendBtn, draft.trim() === '' && styles.sendOff]}
+              >
+                <Icon name="send" size={22} color={colors.onLime} />
               </Pressable>
             )}
           </View>
@@ -222,14 +241,18 @@ const useStyles = makeStyles((t) => {
   const c = t.colors;
   return {
     scroll: { flexGrow: 1 },
-    page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 12 },
+    page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, paddingTop: 16, gap: 12 },
+    header: { backgroundColor: c.paper, borderBottomColor: c.line, borderBottomWidth: 1 },
+    headerInner: { width: '100%', maxWidth: 520, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 14, paddingBottom: 12, gap: 6 },
     overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
-    h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text, marginBottom: 6 },
+    h1: { fontFamily: fonts.uiBold, fontSize: 28, letterSpacing: -1, color: c.text },
     titleRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
-    chatsBtn: { borderColor: c.line, borderWidth: 1, backgroundColor: c.raised, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 16, marginBottom: 8 },
-    newBtn: { width: 40, height: 40, borderRadius: 20, borderColor: c.line, borderWidth: 1, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
+    chatsBtn: { borderColor: c.line, borderWidth: 1, backgroundColor: c.raised, borderRadius: 22, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+    stopBtn: { width: 44, height: 44, borderRadius: 22, borderColor: c.line, borderWidth: 1, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
+    sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' },
+    sendOff: { opacity: 0.4 },
+    newBtn: { width: 44, height: 44, borderRadius: 22, borderColor: c.line, borderWidth: 1, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
     newBtnText: { fontFamily: fonts.uiBold, fontSize: 22, lineHeight: 24, color: c.text },
-    chatsBtnText: { fontFamily: fonts.mono, fontSize: 12, color: c.text },
     caveat: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18, color: c.muted },
     card: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 16, padding: 14, gap: 12 },
     cardTitle: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
@@ -237,9 +260,9 @@ const useStyles = makeStyles((t) => {
     inline: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     track: { height: 8, borderRadius: 999, backgroundColor: c.raised, overflow: 'hidden' },
     fill: { height: 8, backgroundColor: c.lime },
-    primary: { backgroundColor: c.lime, borderRadius: 999, paddingVertical: 11, paddingHorizontal: 18, alignItems: 'center' },
+    primary: { backgroundColor: c.lime, borderRadius: 999, minHeight: 44, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
     primaryText: { fontFamily: fonts.uiBold, fontSize: 13, color: c.onLime },
-    secondary: { borderColor: c.line, borderWidth: 1, backgroundColor: c.raised, borderRadius: 999, paddingVertical: 11, paddingHorizontal: 18, alignItems: 'center' },
+    secondary: { borderColor: c.line, borderWidth: 1, backgroundColor: c.raised, borderRadius: 999, minHeight: 44, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
     secondaryText: { fontFamily: fonts.mono, fontSize: 12, color: c.text },
     error: { fontFamily: fonts.ui, fontSize: 12, color: c.danger },
     bubble: { maxWidth: '88%', borderRadius: 16, padding: 12 },
@@ -248,7 +271,7 @@ const useStyles = makeStyles((t) => {
     userText: { fontFamily: fonts.ui, fontSize: 14, color: c.onLime },
     botText: { fontFamily: fonts.ui, fontSize: 14, color: c.text },
     link: { fontFamily: fonts.mono, fontSize: 11, color: c.muted, textAlign: 'center', marginTop: 10 },
-    composer: { flexDirection: 'row', gap: 8, padding: 12, borderTopColor: c.line, borderTopWidth: 1, backgroundColor: c.paper },
-    input: { flex: 1, fontFamily: fonts.ui, fontSize: 14, color: c.text, backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 },
+    composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 12, borderTopColor: c.line, borderTopWidth: 1, backgroundColor: c.paper },
+    input: { flex: 1, fontFamily: fonts.ui, fontSize: 15, color: c.text, backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 22, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, minHeight: 44, maxHeight: 128, lineHeight: 20, textAlignVertical: 'center' },
   };
 });

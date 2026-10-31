@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { parseChatId, SavedChat } from '../ai/chatHistory';
 import { deleteChat, listChats } from '../ai/chatStore';
 import { ScanResult } from '../obd/scanner';

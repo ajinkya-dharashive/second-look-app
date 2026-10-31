@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { FlatList, Text, TextInput, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { DASHBOARD_LIGHTS, DashboardLight, filterLights, LightLevel } from '../dashboard/dashboardLights';
 import { codeCount, DtcEntry, searchCodes, URGENCIES } from '../dtc/dtcDatabase';
 import { UrgencyFilter } from '../dtc/search';

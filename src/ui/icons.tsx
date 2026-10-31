@@ -16,11 +16,14 @@ export type IconName =
   | 'clock'
   | 'engine'
   | 'gauge'
+  | 'history'
   | 'home'
   | 'scan'
   | 'search'
+  | 'send'
   | 'settings'
   | 'spark'
+  | 'stop'
   | 'user'
   | 'warning'
   | 'wifi';
@@ -75,6 +78,13 @@ function paths(name: IconName, color: string) {
           <Circle cx="12" cy="14" r="1.5" />
         </>
       );
+    case 'history':
+      return (
+        <>
+          <Path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <Path d="M3 3v5h5M12 7v5l3 2" />
+        </>
+      );
     case 'home':
       return <Path d="m3 11 9-7 9 7M5 10v10h14V10M9 20v-6h6v6" />;
     case 'scan':
@@ -86,6 +96,8 @@ function paths(name: IconName, color: string) {
           <Path d="m20 20-4-4" />
         </>
       );
+    case 'send':
+      return <Path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />;
     case 'settings':
       return (
         <>
@@ -95,6 +107,8 @@ function paths(name: IconName, color: string) {
       );
     case 'spark':
       return <Path d="m13 2-1 7h6l-9 13 2-9H5z" />;
+    case 'stop':
+      return <Rect x={6.5} y={6.5} width={11} height={11} rx={2.5} fill={color} />;
     case 'user':
       return (
         <>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { clearAllChats, countChats } from '../ai/chatStore';
 import { formatSize } from '../ai/models';
 import { deviceRamBytes } from '../ai/modelStore';

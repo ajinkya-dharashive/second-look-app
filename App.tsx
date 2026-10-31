@@ -4,7 +4,7 @@ import { Manrope_500Medium, Manrope_700Bold } from '@expo-google-fonts/manrope';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, Platform, StatusBar as RNStatusBar, StyleSheet, View } from 'react-native';
+import { Alert, BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DtcDatabaseGate } from './src/dtc/DtcDatabaseGate';
 import {
@@ -465,10 +465,10 @@ function AppContent() {
   const serviceDue = active ? dueServices(entriesFor(service, active.id), parseKm(active.odometerKm)) : [];
 
   return (
-    <View {...swipeBack} style={[styles.root, { backgroundColor: colors.paper }, Platform.OS === 'ios' && { paddingTop: insets.top }]}>
+    <View {...swipeBack} style={[styles.root, { backgroundColor: colors.paper }, { paddingTop: insets.top }]}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <View style={styles.body}>
-        <Header onBack={screen !== 'scan' ? goBack : undefined} />
+        <Header onBack={isPage || (screen === 'assistant' && assistantReturn !== null) ? goBack : undefined} showBrand={screen === 'scan'} />
         {screen === 'scan' && (
           <ScanScreen
             onAskAi={(e) => askAboutCode(e, 'scan')}
@@ -630,8 +630,8 @@ function AppContent() {
 }
 
 const styles = StyleSheet.create({
-  // Android draws edge to edge, so leave room for the status bar. iOS takes the notch inset from
-  // react-native-safe-area-context (applied inline in AppContent).
-  root: { flex: 1, paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? 0) : 0 },
+  // Both platforms draw edge to edge; the top inset (status bar, notch or camera cutout) comes from
+  // react-native-safe-area-context and is applied inline in AppContent.
+  root: { flex: 1 },
   body: { flex: 1 },
 });

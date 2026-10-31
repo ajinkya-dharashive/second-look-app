@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Image, Platform, ScrollView, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { formatDate, maskDate, parseDate } from '../reminders/expiry';
 import { SyncResult } from '../reminders/notifications';
 import { billPhotoUri, deleteBillPhotos, pickBillPhoto, PhotoSource } from '../service/billPhotos';

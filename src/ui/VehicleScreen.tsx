@@ -1,6 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { Linking, ScrollView, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { daysUntil, describeExpiry, expiryStatus, formatDate, maskDate, parseDate, REMINDER_DAYS } from '../reminders/expiry';
 import { SyncResult } from '../reminders/notifications';
 import { formatKm, parseKm } from '../service/serviceLog';
@@ -109,7 +110,6 @@ export function VehicleScreen({ vehicle, onSave, onDelete }: Props) {
   return (
     <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
       <View style={styles.page}>
-        <Text style={styles.overline}>SETTINGS</Text>
         <Text style={styles.h1}>{onDelete ? 'Vehicle details' : 'Add vehicle'}</Text>
 
         <View style={styles.summary}>

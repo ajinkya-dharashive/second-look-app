@@ -1,15 +1,17 @@
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { Icon } from './icons';
 import { Logo } from './Logo';
 import { fonts, makeStyles, useTheme } from './theme';
 
 /**
- * App header bar: logo and name, plus a "<" back button (icon only) on screens reached from Home,
- * a tab, or another page.
+ * App header bar. The logo and name show on Home only (people know which app they are in); other screens
+ * show just a "<" back button (icon only), and tabs with nothing to go back to show no bar at all.
  */
-export function Header({ onBack }: { onBack?: () => void }) {
+export function Header({ onBack, showBrand }: { onBack?: () => void; showBrand: boolean }) {
   const styles = useStyles();
   const { colors } = useTheme();
+  if (!showBrand && !onBack) return null;
   return (
     <View style={styles.bar}>
       <View style={styles.inner}>
@@ -18,10 +20,12 @@ export function Header({ onBack }: { onBack?: () => void }) {
             <Icon name="back" size={20} color={colors.text} />
           </Pressable>
         )}
-        <Logo size={34} />
-        <Text style={styles.name} accessibilityRole="header">
-          Second Look
-        </Text>
+        {showBrand && <Logo size={34} />}
+        {showBrand && (
+          <Text style={styles.name} accessibilityRole="header">
+            Second Look
+          </Text>
+        )}
       </View>
     </View>
   );

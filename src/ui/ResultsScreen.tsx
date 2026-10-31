@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { DtcEntry } from '../dtc/dtcDatabase';
 import { CodeTrack, recurringNote } from '../obd/codeHistory';
 import { ScanResult } from '../obd/scanner';

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, ScrollView, Text, View } from 'react-native';
+import { Animated, Easing, ScrollView, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { AdapterInfo } from '../ble/bleTransport';
 import { SimScenario } from '../ble/simulatedTransport';
 import { ConnMode } from '../ble/transport';

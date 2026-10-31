@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { codeNote, codeTimeline } from '../obd/codeHistory';
 import { bySeverity } from '../obd/health';
 import { ScanResult } from '../obd/scanner';

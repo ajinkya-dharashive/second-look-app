@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { BatteryLevel, batteryVerdict, EMPTY_READINGS } from '../obd/battery';
 import { Urgency } from '../dtc/dtcDatabase';
 import { fonts, makeStyles, useTheme } from './theme';
@@ -49,7 +50,6 @@ export function BatteryScreen({ ready, onRead, onGoHome }: Props) {
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
       <View style={styles.page}>
-        <Text style={styles.overline}>DIAGNOSTICS</Text>
         <Text style={styles.h1}>Battery check</Text>
         <Text style={styles.muted}>
           Measures the battery with the engine off, idling and revved. It tells a weak battery from a charging fault, the two usual reasons a car will not start.

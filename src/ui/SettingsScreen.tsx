@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { clearLog, getLog } from '../log/logger';
 import { Garage } from '../storage/garage';
 import { initials, Profile } from '../storage/profileStore';
@@ -41,9 +42,33 @@ export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, on
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
       <View style={styles.page}>
-        <Text style={styles.overline}>SETTINGS</Text>
         <Text style={styles.h1}>Settings</Text>
 
+        <Text style={styles.sectionLabel}>MY VEHICLE</Text>
+        <View style={styles.group}>
+          <MenuRow
+            icon="car"
+            title="Vehicles"
+            sub={count === 0 ? 'Add your vehicle' : count === 1 ? (activeLabel ?? vehicleLabel(garage.vehicles[0]) ?? '1 vehicle') : `${count} vehicles · ${activeLabel ?? 'none active'}`}
+            onPress={onOpenVehicles}
+          />
+          <MenuRow icon="engine" title="Service log" sub="Oil, tyres, brakes and other jobs, with reminders" onPress={onOpenService} />
+          <MenuRow icon="file" title="Documents" sub="Photos of your RC, insurance and PUC papers" onPress={onOpenDocuments} />
+        </View>
+
+        <Text style={styles.sectionLabel}>TOOLS</Text>
+        <View style={styles.group}>
+          <MenuRow icon="battery" title="Battery check" sub="Is it the battery or the charging? Test in a minute" onPress={onOpenBattery} />
+          <MenuRow icon="book" title="Code library" sub="Fault codes and dashboard warning lights" onPress={onOpenLibrary} />
+          <MenuRow
+            icon="clock"
+            title="Scan history"
+            sub={historyCount === 0 ? 'Every scan you run is saved here' : `${historyCount} ${historyCount === 1 ? 'scan' : 'scans'} · codes seen again and again`}
+            onPress={onOpenHistory}
+          />
+        </View>
+
+        <Text style={styles.sectionLabel}>APP</Text>
         <View style={styles.group}>
           <MenuRow
             icon="user"
@@ -51,22 +76,6 @@ export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, on
             sub={profile.name.trim() ? `${profile.name.trim()} · ${initials(profile)}` : 'Add your name'}
             onPress={onOpenProfile}
           />
-          <MenuRow
-            icon="car"
-            title="Vehicles"
-            sub={count === 0 ? 'Add your vehicle' : count === 1 ? (activeLabel ?? vehicleLabel(garage.vehicles[0]) ?? '1 vehicle') : `${count} vehicles · ${activeLabel ?? 'none active'}`}
-            onPress={onOpenVehicles}
-          />
-          <MenuRow
-            icon="clock"
-            title="Scan history"
-            sub={historyCount === 0 ? 'Every scan you run is saved here' : `${historyCount} ${historyCount === 1 ? 'scan' : 'scans'} · codes seen again and again`}
-            onPress={onOpenHistory}
-          />
-          <MenuRow icon="engine" title="Service log" sub="Oil, tyres, brakes and other jobs, with reminders" onPress={onOpenService} />
-          <MenuRow icon="file" title="Documents" sub="Photos of your RC, insurance and PUC papers" onPress={onOpenDocuments} />
-          <MenuRow icon="battery" title="Battery check" sub="Is it the battery or the charging? Test in a minute" onPress={onOpenBattery} />
-          <MenuRow icon="book" title="Code library" sub="Fault codes and dashboard warning lights" onPress={onOpenLibrary} />
           <MenuRow icon="gauge" title="Manage AI" sub="Model download, storage and saved chats" onPress={onOpenManageAi} />
           <MenuRow icon="backup" title="Backup and restore" sub="Save everything to a file, or move to a new phone" onPress={onOpenBackup} />
         </View>
@@ -140,6 +149,7 @@ const useStyles = makeStyles((t) => {
     overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text, marginBottom: 6 },
 
+    sectionLabel: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.2, color: c.muted, marginTop: 6 },
     group: { gap: 10 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 16, padding: 14 },
     rowIcon: { width: 44, height: 44, borderRadius: 11, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },

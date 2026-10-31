@@ -1,9 +1,11 @@
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, IconName } from './icons';
 import { fonts, makeStyles, useTheme } from './theme';
 
-// 'scan' is the Home tab; it sits in the center.
+// 'scan' is the Home tab; it sits in the center. Whichever tab is open gets the lime pill.
+const INACTIVE = '#a9aca2';
 export type Tab = 'assistant' | 'scan' | 'settings';
 
 const ITEMS: { key: Tab; label: string; icon: IconName }[] = [
@@ -17,7 +19,7 @@ interface Props {
   onChange: (t: Tab) => void;
 }
 
-/** Floating dark bar, as in the reference's mobile nav, with Home as the lime center button. */
+/** Floating dark bar with Home in the centre. The open tab gets a lime pill; the others stay plain. */
 export function BottomNav({ active, onChange }: Props) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -27,17 +29,17 @@ export function BottomNav({ active, onChange }: Props) {
       <View style={styles.bar}>
         {ITEMS.map((i) => {
           const on = active === i.key;
-          const center = i.key === 'scan';
           return (
             <Pressable
               key={i.key}
               accessibilityRole="tab"
+              accessibilityLabel={i.label}
               accessibilityState={{ selected: on }}
               onPress={() => onChange(i.key)}
               style={styles.item}
             >
-              <View style={center ? [styles.centerBtn, !on && styles.centerBtnIdle] : styles.iconBox}>
-                <Icon name={i.icon} size={center ? 22 : 19} color={center ? colors.onLime : on ? colors.lime : '#a9aca2'} />
+              <View style={[styles.pill, on && styles.pillOn]}>
+                <Icon name={i.icon} size={22} color={on ? colors.onLime : INACTIVE} />
               </View>
               <Text style={[styles.label, on && styles.labelOn]}>{i.label}</Text>
             </Pressable>
@@ -65,10 +67,9 @@ const useStyles = makeStyles((t) => {
       boxShadow: '0 20px 50px rgba(0,0,0,0.3)',
     },
     item: { flex: 1, alignItems: 'center', gap: 4, justifyContent: 'center' },
-    iconBox: { height: 34, alignItems: 'center', justifyContent: 'center' },
-    centerBtn: { width: 50, height: 34, borderRadius: 12, backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' },
-    centerBtnIdle: { opacity: 0.8 },
-    label: { fontFamily: fonts.ui, fontSize: 11, color: '#a9aca2' },
-    labelOn: { color: c.onInk },
+    pill: { width: 56, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+    pillOn: { backgroundColor: c.lime },
+    label: { fontFamily: fonts.ui, fontSize: 11, color: INACTIVE },
+    labelOn: { fontFamily: fonts.uiBold, color: c.onInk },
   } as const;
 });

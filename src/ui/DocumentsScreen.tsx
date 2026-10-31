@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Image, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Image, Platform, ScrollView, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { billPhotoUri, deleteBillPhotos, pickBillPhoto, PhotoSource } from '../service/billPhotos';
 import { Vehicle, vehicleIdLine, vehicleLabel } from '../storage/vehicleStore';
 import { DOC_KIND_ORDER, DOC_KINDS, DocKind, MAX_DOC_PHOTOS, VehicleDocs } from '../vehicle/documents';

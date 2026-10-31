@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Platform, ScrollView, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { BackupFile, describeSummary, PROBLEM_TEXT, summarize } from '../backup/backup';
 import { exportBackup, pickBackup, restoreBackup } from '../backup/backupFiles';
 import { fonts, makeStyles } from './theme';
@@ -64,7 +65,6 @@ export function BackupScreen({ onRestored }: Props) {
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
       <View style={styles.page}>
-        <Text style={styles.overline}>SETTINGS</Text>
         <Text style={styles.h1}>Backup and restore</Text>
         <Text style={styles.muted}>Your data lives only on this phone. A backup file lets you move to a new phone, or recover after losing this one.</Text>
 

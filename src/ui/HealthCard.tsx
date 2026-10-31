@@ -1,4 +1,5 @@
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { healthScore, verdict } from '../obd/health';
 import { ScanResult } from '../obd/scanner';

@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { Garage } from '../storage/garage';
 import { Vehicle, vehicleIdLine, vehicleLabel } from '../storage/vehicleStore';
 import { Icon } from './icons';
