@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Linking, ScrollView, Text, View } from 'react-native';
+import { AppState, Linking, ScrollView, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
 import { reminderRow } from '../info/reminderRow';
 import { clearLog, getLog } from '../log/logger';
@@ -47,7 +47,17 @@ export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, on
   const lines = getLog().length;
   const [reminders, setReminders] = useState<ReminderStatus>('unavailable');
   useEffect(() => {
-    reminderStatus().then(setReminders);
+    let last: ReminderStatus = 'unavailable';
+    const read = () =>
+      reminderStatus().then((next) => {
+        setReminders(next);
+        // Allowed in the phone's settings while the app was away: schedule what is already saved.
+        if (next === 'on' && (last === 'off' || last === 'unasked')) onEnableReminders().catch(() => {});
+        last = next;
+      });
+    read();
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && read());
+    return () => sub.remove();
   }, []);
   const remindersRow = reminderRow(reminders);
 

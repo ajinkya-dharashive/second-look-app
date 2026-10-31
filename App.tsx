@@ -29,7 +29,7 @@ import { clearCodes, readBatteryVoltage, runScan, ScanError, ScanResult } from '
 import * as StoreReview from 'expo-store-review';
 import { codeTimeline } from './src/obd/codeHistory';
 import { verdict } from './src/obd/health';
-import { loadRateState, markAsked, saveRateState, shouldAskForReview, withScan as withRateScan } from './src/info/reviewPrompt';
+import { noteFirstUse, recordScanForReview } from './src/info/reviewPrompt';
 import { ScanStepId } from './src/obd/scanSteps';
 import {
   activeVehicle,
@@ -143,6 +143,8 @@ function AppContent() {
   // True when the scan on the detail page is the sample demo scan, which is shown but never saved.
   const [detailDemo, setDetailDemo] = useState(false);
 
+  // Set when the last Bluetooth scan was refused permission.
+  const permissionRefused = useRef(false);
   const [mode, setMode] = useState<ConnMode>(ADAPTERS_SUPPORTED ? 'bluetooth' : 'simulator');
   const [adapters, setAdapters] = useState<AdapterInfo[]>([]);
   const [findingAdapters, setFindingAdapters] = useState(false);
@@ -192,6 +194,7 @@ function AppContent() {
   useEffect(() => {
     startLogging().then(() => log('app', `---- launched: v${appJson.expo.version}, ${deviceSummary()} ----`));
     loadAll();
+    noteFirstUse(Date.now()).catch(() => {});
     AsyncStorage.getItem(WIFI_KEY)
       .then((v) => v && setWifiAddress(v))
       .catch(() => {});
@@ -386,12 +389,14 @@ function AppContent() {
   }
 
   async function findAdapters() {
-    // Android's own Bluetooth prompt says little about why, so explain first.
-    if (await bluetoothPermissionNeeded()) await explainBluetooth();
+    if (findingAdapters) return;
+    setFindingAdapters(true);
+    // Android's own Bluetooth prompt says little about why, so explain first. Skipped after a refusal: the
+    // system may not show its prompt again, so the explanation would lead nowhere.
+    if (!permissionRefused.current && (await bluetoothPermissionNeeded())) await explainBluetooth();
     setAdapters([]);
     setAdapterError(null);
     setSelectedAdapter(null);
-    setFindingAdapters(true);
     scanForAdapters(
       (a) =>
         setAdapters((prev) => {
@@ -401,6 +406,7 @@ function AppContent() {
         }),
       (err) => {
         setFindingAdapters(false);
+        permissionRefused.current = err instanceof BlePermissionError;
         if (err) {
           setAdapterError(
             err instanceof BlePermissionError
@@ -458,7 +464,8 @@ function AppContent() {
    * cannot mix into the owner's history, and it does not count towards the review prompt.
    */
   async function startDemo() {
-    log('app', 'demo scan requested');
+    if (scanning) return;
+    log('app', 'demo scan requested (the scan lines that follow are made-up sample data)');
     setScanning(true);
     try {
       const scan = await runScan(new SimulatedTransport('twoCodes', 150), setStatus, active?.make);
@@ -473,15 +480,12 @@ function AppContent() {
   /** Counts a finished real scan, and asks for a store review at a calm moment (see reviewPrompt). Never throws. */
   async function noteFinishedScan(scan: ScanResult) {
     try {
-      const now = Date.now();
-      let rate = withRateScan(await loadRateState(now));
       const calm = verdict(scan.codes).level !== 'stop';
-      if (shouldAskForReview(rate, now, calm) && (await StoreReview.isAvailableAsync()) && (await StoreReview.hasAction())) {
-        rate = markAsked(rate, now);
+      const available = async () => (await StoreReview.isAvailableAsync()) && (await StoreReview.hasAction());
+      if (await recordScanForReview(Date.now(), calm, available)) {
         // A moment after the results are showing, so it does not cover them.
         setTimeout(() => StoreReview.requestReview().catch(() => {}), 2500);
       }
-      await saveRateState(rate);
     } catch {
       // Not worth interrupting a scan for.
     }
@@ -655,6 +659,7 @@ function AppContent() {
         {screen === 'privacy' && (
           <PrivacyScreen
             onDeleted={() => {
+              setWifiAddress(DEFAULT_WIFI);
               loadAll();
               setScreen('scan');
             }}

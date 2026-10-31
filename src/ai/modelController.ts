@@ -47,13 +47,14 @@ export async function check(): Promise<void> {
   if (checked || state.phase !== 'checking') return;
   checked = true;
   try {
+    let kept: ModelSpec | null = null;
     for (const m of MODELS) {
-      if (await isDownloaded(m)) {
-        set({ phase: 'downloaded', modelId: m.id });
-        return;
-      }
+      if (!(await isDownloaded(m))) continue;
+      // Only one model is kept: any further complete file is leftover and is removed.
+      if (kept) deleteModel(m);
+      else kept = m;
     }
-    set({ phase: 'idle' });
+    set(kept ? { phase: 'downloaded', modelId: kept.id } : { phase: 'idle' });
   } catch (e) {
     set({ phase: 'idle', error: message(e, 'Could not check for the model.') });
   }

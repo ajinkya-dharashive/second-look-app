@@ -51,6 +51,30 @@ export async function loadRateState(now: number): Promise<RateState> {
   return freshRateState(now);
 }
 
+/** Runs one read-modify-write of the stored state at a time, so two quick scans cannot lose a count. */
+let queue: Promise<unknown> = Promise.resolve();
+const serial = <T>(job: () => Promise<T>): Promise<T> => {
+  const run = queue.then(job, job);
+  queue = run.catch(() => {});
+  return run;
+};
+
+/** Remembers the first launch, so "days of use" counts from then and not from the first scan. */
+export const noteFirstUse = (now: number): Promise<void> =>
+  serial(async () => {
+    if ((await AsyncStorage.getItem(RATE_KEY)) === null) await saveRateState(freshRateState(now));
+  });
+
+/** Counts a finished real scan. True when the system review prompt should be requested now (already recorded as asked). */
+export const recordScanForReview = (now: number, calmResult: boolean, available: () => Promise<boolean>): Promise<boolean> =>
+  serial(async () => {
+    let rate = withScan(await loadRateState(now));
+    const ask = shouldAskForReview(rate, now, calmResult) && (await available());
+    if (ask) rate = markAsked(rate, now);
+    await saveRateState(rate);
+    return ask;
+  });
+
 export async function saveRateState(s: RateState): Promise<void> {
   await AsyncStorage.setItem(RATE_KEY, JSON.stringify(s));
 }

@@ -1,3 +1,4 @@
+import { REMINDER_DAYS } from '../reminders/expiry';
 import type { ReminderStatus } from '../reminders/notifications';
 
 export interface ReminderRow {
@@ -10,7 +11,7 @@ export interface ReminderRow {
 export function reminderRow(status: ReminderStatus): ReminderRow | null {
   switch (status) {
     case 'on':
-      return { sub: 'On. You are reminded 15 days before a date. Tap to change in your phone settings.', action: 'settings' };
+      return { sub: `On. You are reminded ${REMINDER_DAYS} days before a date. Tap to change in your phone settings.`, action: 'settings' };
     case 'off':
       return { sub: "Off in your phone's settings, so no reminders arrive. Tap to open them.", action: 'settings' };
     case 'unasked':
