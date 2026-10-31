@@ -38,7 +38,7 @@ export function BottomNav({ active, onChange }: Props) {
               onPress={() => onChange(i.key)}
               style={styles.item}
             >
-              <View style={[styles.pill, on && styles.pillOn]}>
+              <View key={on ? 'on' : 'off'} style={[styles.pill, on && styles.pillOn]}>
                 <Icon name={i.icon} size={22} color={on ? colors.onLime : INACTIVE} />
               </View>
               <Text style={[styles.label, on && styles.labelOn]}>{i.label}</Text>
@@ -67,7 +67,8 @@ const useStyles = makeStyles((t) => {
       boxShadow: '0 20px 50px rgba(0,0,0,0.3)',
     },
     item: { flex: 1, alignItems: 'center', gap: 4, justifyContent: 'center' },
-    pill: { width: 56, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+    // Always has a background colour (clear when closed): on Android, a view that only gains its background later can lose its rounded corners.
+    pill: { width: 56, height: 34, borderRadius: 14, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
     pillOn: { backgroundColor: c.lime },
     label: { fontFamily: fonts.ui, fontSize: 11, color: INACTIVE },
     labelOn: { fontFamily: fonts.uiBold, color: c.onInk },
