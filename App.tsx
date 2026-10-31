@@ -10,11 +10,13 @@ import { DtcDatabaseGate } from './src/dtc/DtcDatabaseGate';
 import {
   AdapterInfo,
   ADAPTERS_SUPPORTED,
+  bluetoothPermissionNeeded,
   BleTransport,
   BlePermissionError,
   looksLikeObd,
   scanForAdapters,
 } from './src/ble/bleTransport';
+import { explainBluetooth } from './src/ble/explainBluetooth';
 import { SimScenario, SimulatedTransport } from './src/ble/simulatedTransport';
 import { ConnMode, ObdTransport } from './src/ble/transport';
 import { DEFAULT_WIFI_HOST, DEFAULT_WIFI_PORT, parseWifiAddress } from './src/ble/wifiAddress';
@@ -24,7 +26,10 @@ import { getLog, log, startLogging } from './src/log/logger';
 import { buildReport } from './src/log/report';
 import { deviceSummary, shareReport } from './src/log/share';
 import { clearCodes, readBatteryVoltage, runScan, ScanError, ScanResult } from './src/obd/scanner';
+import * as StoreReview from 'expo-store-review';
 import { codeTimeline } from './src/obd/codeHistory';
+import { verdict } from './src/obd/health';
+import { loadRateState, markAsked, saveRateState, shouldAskForReview, withScan as withRateScan } from './src/info/reviewPrompt';
 import { ScanStepId } from './src/obd/scanSteps';
 import {
   activeVehicle,
@@ -46,7 +51,10 @@ import { ResultsScreen } from './src/ui/ResultsScreen';
 import { ScanScreen } from './src/ui/ScanScreen';
 import { useEdgeSwipeBack } from './src/ui/useEdgeSwipeBack';
 import { ServiceScreen } from './src/ui/ServiceScreen';
+import { AboutScreen } from './src/ui/AboutScreen';
 import { BackupScreen } from './src/ui/BackupScreen';
+import { HelpScreen } from './src/ui/HelpScreen';
+import { PrivacyScreen } from './src/ui/PrivacyScreen';
 import { BatteryScreen, VoltageRead } from './src/ui/BatteryScreen';
 import { DocumentsScreen } from './src/ui/DocumentsScreen';
 import { ThemeProvider, useTheme } from './src/ui/theme';
@@ -64,15 +72,16 @@ import { VehiclePicker } from './src/ui/VehiclePicker';
 import { VehicleScreen } from './src/ui/VehicleScreen';
 import { VehiclesScreen } from './src/ui/VehiclesScreen';
 import { EMPTY_PROFILE, firstName, loadProfile, Profile, saveProfile } from './src/storage/profileStore';
-import { syncExpiryReminders, syncServiceReminders } from './src/reminders/notifications';
+import { requestReminderPermission, syncExpiryReminders, syncServiceReminders } from './src/reminders/notifications';
 import { dueServices, parseKm, ServiceEntry, visibleDue, withOdometer } from './src/service/serviceLog';
 import { deleteBillPhotos } from './src/service/billPhotos';
+import { loadTipDismissed, saveTipDismissed, shouldShowFirstTip } from './src/info/firstTip';
 import { loadDocuments, saveDocuments } from './src/storage/documentStore';
 import { addDocPhoto, DocKind, removeDocPhoto, removeVehicleDocs, vehicleDocPhotos, VehicleDocs } from './src/vehicle/documents';
 import { addEntry, entriesFor, loadDismissed, loadService, photosOf, removeEntry, removeVehicleEntries, saveDismissed, saveService } from './src/storage/serviceStore';
 
 // The three tabs (Ask AI, Home, Settings), plus pages opened from them (History is a page under Settings). Back from a page returns to the tab it was opened from.
-type Page = 'detail' | 'library' | 'profile' | 'vehicles' | 'vehicle' | 'manageAi' | 'chats' | 'serviceLog' | 'history' | 'documents' | 'battery' | 'backup';
+type Page = 'detail' | 'library' | 'profile' | 'vehicles' | 'vehicle' | 'manageAi' | 'chats' | 'serviceLog' | 'history' | 'documents' | 'battery' | 'backup' | 'help' | 'privacy' | 'about';
 type Screen = Tab | Page;
 
 const NO_CONTEXT: ChatContext = { codes: [], live: [] };
@@ -131,6 +140,8 @@ function AppContent() {
   const [backTo, setBackTo] = useState<Tab>('scan');
   // True when the scan on the detail page was opened from the History page, so Back returns there.
   const [detailViaHistory, setDetailViaHistory] = useState(false);
+  // True when the scan on the detail page is the sample demo scan, which is shown but never saved.
+  const [detailDemo, setDetailDemo] = useState(false);
 
   const [mode, setMode] = useState<ConnMode>(ADAPTERS_SUPPORTED ? 'bluetooth' : 'simulator');
   const [adapters, setAdapters] = useState<AdapterInfo[]>([]);
@@ -143,6 +154,8 @@ function AppContent() {
   const [garage, setGarage] = useState<Garage>(EMPTY_GARAGE);
   const [service, setService] = useState<ServiceEntry[]>([]);
   const [docs, setDocs] = useState<VehicleDocs>({});
+  // The first-scan tip counts as closed until storage says otherwise, so it never flashes up for people who closed it.
+  const [tipDismissed, setTipDismissed] = useState(true);
   // Home 'Service due' rows the owner has dismissed.
   const [dismissed, setDismissed] = useState<string[]>([]);
   // The vehicle on the edit page (a copy of a saved one, or a blank new one), and whether Back returns to the list.
@@ -172,6 +185,7 @@ function AppContent() {
     });
     loadDismissed().then(setDismissed);
     loadDocuments().then(setDocs);
+    loadTipDismissed().then(setTipDismissed);
     loadProfile().then(setProfile);
   }
 
@@ -194,8 +208,9 @@ function AppContent() {
     return new SimulatedTransport(scenario);
   };
 
-  function openDetail(scan: ScanResult | null, error: string | null, from: Tab, viaHistory = false) {
+  function openDetail(scan: ScanResult | null, error: string | null, from: Tab, viaHistory = false, demo = false) {
     setDetailViaHistory(viaHistory);
+    setDetailDemo(demo);
     setDetail(scan);
     setDetailError(error);
     setBackTo(from);
@@ -309,6 +324,14 @@ function AppContent() {
     return syncServiceReminders(next, vehicles, { askPermission: true });
   }
 
+  /** From the Reminders row: asks for permission now, then schedules what is already saved. */
+  async function enableReminders() {
+    if (await requestReminderPermission()) {
+      await syncExpiryReminders(garage.vehicles, { askPermission: false });
+      await syncServiceReminders(service, garage.vehicles, { askPermission: false });
+    }
+  }
+
   function dismissServiceDue(key: string) {
     // Newest 50 only, so the list cannot grow forever.
     const next = [...dismissed.filter((k) => k !== key), key].slice(-50);
@@ -362,7 +385,9 @@ function AppContent() {
     });
   }
 
-  function findAdapters() {
+  async function findAdapters() {
+    // Android's own Bluetooth prompt says little about why, so explain first.
+    if (await bluetoothPermissionNeeded()) await explainBluetooth();
     setAdapters([]);
     setAdapterError(null);
     setSelectedAdapter(null);
@@ -419,11 +444,46 @@ function AppContent() {
       setHistory(next);
       saveHistory(next).catch(() => {});
       openDetail(scan, null, 'scan');
+      void noteFinishedScan(scan);
     } catch (e) {
       log('app', `scan error shown to user: ${e instanceof ScanError ? e.kind : `unexpected ${(e as Error)?.message}`}`);
       openDetail(null, e instanceof ScanError ? ERROR_TEXT[e.kind] : 'Something went wrong. Try again.', 'scan');
     } finally {
       setScanning(false);
+    }
+  }
+
+  /**
+   * A sample scan with made-up codes, for trying the app without an adapter. It is shown but never saved, so it
+   * cannot mix into the owner's history, and it does not count towards the review prompt.
+   */
+  async function startDemo() {
+    log('app', 'demo scan requested');
+    setScanning(true);
+    try {
+      const scan = await runScan(new SimulatedTransport('twoCodes', 150), setStatus, active?.make);
+      openDetail({ ...scan, vehicle: active ? vehicleLabel(active) : null, vehicleId: active?.id }, null, 'scan', false, true);
+    } catch {
+      openDetail(null, 'The demo could not run. Try again.', 'scan');
+    } finally {
+      setScanning(false);
+    }
+  }
+
+  /** Counts a finished real scan, and asks for a store review at a calm moment (see reviewPrompt). Never throws. */
+  async function noteFinishedScan(scan: ScanResult) {
+    try {
+      const now = Date.now();
+      let rate = withRateScan(await loadRateState(now));
+      const calm = verdict(scan.codes).level !== 'stop';
+      if (shouldAskForReview(rate, now, calm) && (await StoreReview.isAvailableAsync()) && (await StoreReview.hasAction())) {
+        rate = markAsked(rate, now);
+        // A moment after the results are showing, so it does not cover them.
+        setTimeout(() => StoreReview.requestReview().catch(() => {}), 2500);
+      }
+      await saveRateState(rate);
+    } catch {
+      // Not worth interrupting a scan for.
     }
   }
 
@@ -438,7 +498,12 @@ function AppContent() {
         openDetail(null, ERROR_TEXT.lost, 'scan');
       }
     };
-    confirm('Clear codes?', 'The check-engine light will reset.', 'Clear', go);
+    confirm(
+      'Clear codes?',
+      'This turns the check-engine light off and erases the snapshot the car saved. If the problem is still there, the light comes back. It also resets emissions readiness, so a PUC test may not pass until you have driven for a while. Only clear codes once the problem is fixed.',
+      'Clear codes',
+      go,
+    );
   }
 
   // iPhone: swipe in from the left edge to go back (Home has nothing to go back to).
@@ -484,6 +549,12 @@ function AppContent() {
             serviceDue={visibleDue(serviceDue, dismissed)}
             onDismissService={dismissServiceDue}
             onServicePress={() => openPage('serviceLog', 'scan')}
+            showFirstTip={shouldShowFirstTip(history.length > 0, tipDismissed)}
+            onDismissTip={() => {
+              setTipDismissed(true);
+              saveTipDismissed().catch(() => {});
+            }}
+            onOpenHelp={() => openPage('help', 'scan')}
             nameVehicleOnRenewals={garage.vehicles.length > 1}
             profileName={firstName(profile)}
             result={latest}
@@ -493,6 +564,7 @@ function AppContent() {
             scenario={scenario}
             onScenario={setScenario}
             onStart={() => start()}
+            onStartDemo={startDemo}
             adaptersSupported={ADAPTERS_SUPPORTED || WIFI_SUPPORTED}
             mode={mode}
             onMode={setMode}
@@ -520,10 +592,11 @@ function AppContent() {
             result={detail}
             error={detailError}
             onScanAgain={() => setScreen('scan')}
-            tracks={detail ? codeTimeline(scansUpTo(history, detail)) : undefined}
+            demo={detailDemo}
+            tracks={detail && !detailDemo ? codeTimeline(scansUpTo(history, detail)) : undefined}
             onClear={detail && detail === latest ? clear : undefined}
             onShareReport={shareDiagnostics}
-            onAskAi={detail ? () => openAssistant(contextFromScan(detail), scanChatId(detail.timestamp), 'detail') : undefined}
+            onAskAi={detail && !detailDemo ? () => openAssistant(contextFromScan(detail), scanChatId(detail.timestamp), 'detail') : undefined}
           />
         )}
         {screen === 'library' && <LibraryScreen onAskAi={(e) => askAboutCode(e, 'library')} />}
@@ -550,6 +623,10 @@ function AppContent() {
             onOpenDocuments={() => openPage('documents', 'settings')}
             onOpenBattery={() => openPage('battery', 'settings')}
             onOpenBackup={() => openPage('backup', 'settings')}
+            onOpenHelp={() => openPage('help', 'settings')}
+            onOpenPrivacy={() => openPage('privacy', 'settings')}
+            onOpenAbout={() => openPage('about', 'settings')}
+            onEnableReminders={enableReminders}
             historyCount={history.length}
             onShareReport={shareDiagnostics}
           />
@@ -574,6 +651,16 @@ function AppContent() {
         )}
         {screen === 'battery' && <BatteryScreen ready={adapterReady} onRead={readVoltage} onGoHome={() => setScreen('scan')} />}
         {screen === 'backup' && <BackupScreen onRestored={loadAll} />}
+        {screen === 'help' && <HelpScreen appVersion={appJson.expo.version} onShareReport={shareDiagnostics} />}
+        {screen === 'privacy' && (
+          <PrivacyScreen
+            onDeleted={() => {
+              loadAll();
+              setScreen('scan');
+            }}
+          />
+        )}
+        {screen === 'about' && <AboutScreen appVersion={appJson.expo.version} />}
         {screen === 'profile' && (
           <ProfileScreen
             profile={profile}

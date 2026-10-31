@@ -3,17 +3,16 @@ import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
 import { clearAllChats, countChats } from '../ai/chatStore';
 import { formatSize } from '../ai/models';
-import { deviceRamBytes } from '../ai/modelStore';
 import { useAiModel } from '../ai/useAiModel';
+import { ModelChoice } from './ModelChoice';
 import { fonts, makeStyles, useTheme } from './theme';
 
 /** Where the on-device model and saved chats are managed; the chat screen itself only chats. */
 export function ManageAiScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { model, phase, progress, error, download, cancel, remove } = useAiModel(false);
+  const { model, models, recommendedId, ram, phase, progress, error, download, cancel, remove, select } = useAiModel(false);
   const [chatCount, setChatCount] = useState<number | null>(null);
-  const ram = deviceRamBytes();
   const onDevice = phase === 'downloaded' || phase === 'ready';
 
   useEffect(() => {
@@ -21,7 +20,7 @@ export function ManageAiScreen() {
   }, []);
 
   function confirmDeleteModel() {
-    Alert.alert('Delete the AI model?', `It frees ${formatSize(model.sizeBytes)}. You can download it again later.`, [
+    Alert.alert('Delete the AI model?', `It frees ${formatSize(model.sizeBytes)}. You can then download this or a different model.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => void remove() },
     ]);
@@ -45,25 +44,31 @@ export function ManageAiScreen() {
         <Text style={styles.h1}>Manage AI</Text>
 
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Model</Text>
-          <Text style={styles.name}>{model.label}</Text>
-          <Text style={styles.sub}>
-            {formatSize(model.sizeBytes)} ·{' '}
-            {phase === 'checking'
-              ? 'Checking…'
-              : onDevice
-                ? 'Downloaded'
-                : phase === 'downloading'
-                  ? 'Downloading…'
-                  : 'Not downloaded'}
-          </Text>
+          <Text style={styles.cardTitle}>{phase === 'idle' ? 'CHOOSE A MODEL' : 'MODEL'}</Text>
 
           {phase === 'checking' && <ActivityIndicator color={colors.muted} />}
+
           {phase === 'idle' && (
-            <Pressable onPress={download} accessibilityRole="button" style={styles.primary}>
-              <Text style={styles.primaryText}>Download model</Text>
-            </Pressable>
+            <>
+              <ModelChoice models={models} selectedId={model.id} recommendedId={recommendedId} ram={ram} onSelect={select} />
+              <Pressable onPress={download} accessibilityRole="button" style={styles.primary}>
+                <Text style={styles.primaryText}>
+                  Download {model.label} · {formatSize(model.sizeBytes)}
+                </Text>
+              </Pressable>
+              <Text style={styles.sub}>Only one model is kept on your phone. Delete it later to choose a different one.</Text>
+            </>
           )}
+
+          {phase !== 'checking' && phase !== 'idle' && (
+            <>
+              <Text style={styles.name}>{model.label}</Text>
+              <Text style={styles.sub}>
+                {formatSize(model.sizeBytes)} · {onDevice ? 'Downloaded' : phase === 'downloading' ? 'Downloading…' : 'Loading…'}
+              </Text>
+            </>
+          )}
+
           {phase === 'downloading' && (
             <View style={{ gap: 8 }}>
               <View style={styles.track}>
@@ -76,9 +81,12 @@ export function ManageAiScreen() {
             </View>
           )}
           {onDevice && (
-            <Pressable onPress={confirmDeleteModel} accessibilityRole="button" style={styles.danger}>
-              <Text style={styles.dangerText}>Delete model</Text>
-            </Pressable>
+            <>
+              <Pressable onPress={confirmDeleteModel} accessibilityRole="button" style={styles.danger}>
+                <Text style={styles.dangerText}>Delete model</Text>
+              </Pressable>
+              <Text style={styles.sub}>Delete it to choose a different model.</Text>
+            </>
           )}
           {error && <Text style={styles.error}>{error}</Text>}
         </View>
@@ -86,7 +94,7 @@ export function ManageAiScreen() {
         <View style={styles.card}>
           <Text style={styles.cardTitle}>This device</Text>
           <Text style={styles.sub}>Memory: {ram == null ? 'unknown' : formatSize(ram)}</Text>
-          <Text style={styles.sub}>The model above was picked to suit the memory on this device.</Text>
+          <Text style={styles.sub}>The model marked Recommended suits the memory on this device.</Text>
         </View>
 
         <View style={styles.card}>

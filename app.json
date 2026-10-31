@@ -18,9 +18,7 @@
       "permissions": [
         "android.permission.BLUETOOTH",
         "android.permission.BLUETOOTH_ADMIN",
-        "android.permission.BLUETOOTH_SCAN",
-        "android.permission.BLUETOOTH_CONNECT",
-        "android.permission.ACCESS_FINE_LOCATION"
+        "android.permission.BLUETOOTH_CONNECT"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#d7ff45",
@@ -50,7 +48,8 @@
         "react-native-ble-plx",
         {
           "isBackgroundEnabled": false,
-          "bluetoothAlwaysPermission": "Allow $(PRODUCT_NAME) to connect to your OBD2 adapter"
+          "bluetoothAlwaysPermission": "Allow $(PRODUCT_NAME) to connect to your OBD2 adapter",
+          "neverForLocation": true
         }
       ],
       "llama.rn",
@@ -59,7 +58,8 @@
         "expo-image-picker",
         {
           "cameraPermission": "Allow $(PRODUCT_NAME) to take photos of your service bills",
-          "photosPermission": "Allow $(PRODUCT_NAME) to attach photos of your service bills"
+          "photosPermission": "Allow $(PRODUCT_NAME) to attach photos of your service bills",
+          "microphonePermission": false
         }
       ],
       "expo-sharing",

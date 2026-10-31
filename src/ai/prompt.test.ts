@@ -1,5 +1,5 @@
 import { DtcEntry } from '../dtc/dtcDatabase';
-import { formatSize, recommendedModel } from './models';
+import { fitsMemory, formatSize, modelById, recommendedModel } from './models';
 import {
   buildFacts,
   buildGateMessages,
@@ -68,6 +68,12 @@ describe('recommendedModel', () => {
   test('big phones get the 1B model, small ones the 0.5B', () => {
     expect(recommendedModel(6 * GB).id).toBe('gemma-3-1b');
     expect(recommendedModel(2.5 * GB).id).toBe('qwen-2.5-0.5b');
+  });
+  test('the biggest model is never the pick, but fits big phones', () => {
+    expect(recommendedModel(12 * GB).id).toBe('gemma-3-1b');
+    expect(fitsMemory(modelById('qwen-2.5-1.5b'), 6 * GB)).toBe(true);
+    expect(fitsMemory(modelById('qwen-2.5-1.5b'), 4 * GB)).toBe(false);
+    expect(fitsMemory(modelById('qwen-2.5-1.5b'), null)).toBe(true);
   });
   test('unknown RAM falls back to the smallest', () => {
     expect(recommendedModel(null).id).toBe('qwen-2.5-0.5b');

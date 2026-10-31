@@ -255,6 +255,14 @@ These build on data the app already stores, so they carry the least risk.
 - Touch feedback follows the platform: an Android ripple, and a brief dimming on iPhone (one shared `Pressable`). Backdrops that dim the whole screen keep the plain one.
 - The logo and name show on Home only. Other pages show a back button; the top-level tabs (Ask AI, Settings) show no bar. Settings is grouped under My vehicle, Tools and App.
 
+### Support pages (built)
+
+- Settings has a Support group: **Help** (ten questions specific to the app, and a Contact support or Share a report button), **Privacy** (what stays on the phone, what leaves it only when the owner chooses, what permissions are for, and **Delete all my data**) and **About** (version and credits). Delete all my data removes records, chats, photos, reminders, the profile, the Wi-Fi address and the event log; it keeps the appearance choice and the AI model file.
+- Before a store release: set `SUPPORT_EMAIL` and `PRIVACY_POLICY_URL` in `src/info/content.ts` (the Contact support button and the policy links appear once they are set), publish a privacy policy page, fill in Apple's privacy label and Google's Data safety form, and check the licence wording in About.
+- Batch 2 (built): a dismissible **first-scan tip** on Home (only before the first scan; closing it keeps it closed); a one-button explanation before **Android's Bluetooth prompt**; the Android **location permission limited to Android 11 and older** (Bluetooth scanning is declared as never used for location) and the unneeded **microphone permission removed**; a **Reminders row** in Settings that shows whether notifications are on and either turns them on or opens the phone's settings; and a fuller **Clear codes** warning (it erases the saved snapshot, the light can return, emissions readiness resets).
+- Batch 3 (built): **three AI models to choose from** (Qwen 2.5 0.5B at 469 MB, Gemma 3 1B at 769 MB, Qwen 2.5 1.5B at 1.0 GB). One is marked Recommended for the phone's memory, and one with too little memory is shown but cannot be picked. Only one model is kept on the phone; deleting it frees the choice again. Downloads still keep going when the owner leaves the page. A visible **demo scan** link on Home runs a sample scan with made-up codes, marked with a banner and never saved or counted. A **review prompt** uses the system's own dialog (no custom question before it) only after three real scans over at least three days, only after a scan without a serious problem, and not again for 120 days.
+- Not built, by decision: feedback and retry on AI answers (the model is local and not refined). For a store release, also check `SYSTEM_ALERT_WINDOW`, which comes from the development client, in the production build.
+
 ### Open questions
 
 - Not yet checked on a real car: many cars skip freeze frames or the adapter's voltage request, and some adapters are slower than the simulator.

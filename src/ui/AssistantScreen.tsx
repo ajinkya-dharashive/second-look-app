@@ -7,6 +7,7 @@ import { ask, isOnTopic, stop } from '../ai/llm';
 import { formatSize } from '../ai/models';
 import { buildMessages, ChatContext, ChatMessage, SCOPE_REFUSAL } from '../ai/prompt';
 import { useAiModel } from '../ai/useAiModel';
+import { ModelChoice } from './ModelChoice';
 import { Icon } from './icons';
 import { fonts, makeStyles, useTheme } from './theme';
 
@@ -26,7 +27,7 @@ interface Props {
 export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChats }: Props) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { model, phase, progress, error: modelError, download, cancel } = useAiModel(true);
+  const { model, models, recommendedId, ram, phase, progress, error: modelError, download, cancel, select } = useAiModel(true);
   const [chatError, setChatError] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
@@ -144,14 +145,21 @@ export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChat
           <View style={styles.page}>
             {phase !== 'ready' && (
               <View style={styles.card}>
-                <Text style={styles.cardTitle}>{model.label}</Text>
+                <Text style={styles.cardTitle}>{phase === 'idle' ? 'Choose an AI model' : model.label}</Text>
                 <Text style={styles.cardSub}>
-                  Runs on this phone with no internet after a one-time {formatSize(model.sizeBytes)} download. Use Wi-Fi.
+                  {phase === 'idle'
+                    ? 'It runs on this phone with no internet after a one-time download, so use Wi-Fi. Only one model is kept; you can swap it later in Manage AI.'
+                    : `Runs on this phone with no internet after a one-time ${formatSize(model.sizeBytes)} download. Use Wi-Fi.`}
                 </Text>
                 {phase === 'idle' && (
-                  <Pressable onPress={download} accessibilityRole="button" style={styles.primary}>
-                    <Text style={styles.primaryText}>Download model</Text>
-                  </Pressable>
+                  <>
+                    <ModelChoice models={models} selectedId={model.id} recommendedId={recommendedId} ram={ram} onSelect={select} />
+                    <Pressable onPress={download} accessibilityRole="button" style={styles.primary}>
+                      <Text style={styles.primaryText}>
+                        Download {model.label} · {formatSize(model.sizeBytes)}
+                      </Text>
+                    </Pressable>
+                  </>
                 )}
                 {phase === 'downloading' && (
                   <View style={{ gap: 8 }}>

@@ -27,6 +27,9 @@ export async function releaseModel(): Promise<void> {
   if (c) await c.release();
 }
 
+/** Which model is in memory now, or null. */
+export const loadedModelId = (): string | null => loadedId;
+
 export function isLoaded(): boolean {
   return ctx != null;
 }

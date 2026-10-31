@@ -78,6 +78,8 @@ interface Props {
   scenario: SimScenario;
   onScenario: (s: SimScenario) => void;
   onStart: () => void;
+  /** Runs a sample scan with made-up codes, for trying the app without an adapter. */
+  onStartDemo: () => void;
   result: ScanResult | null;
   onViewResults: () => void;
   /** Taps on the vehicle chip: pick a vehicle, or add the first one. */
@@ -110,6 +112,10 @@ interface Props {
   /** Hides one due row from Home (the Service log page still lists it). */
   onDismissService: (key: string) => void;
   onServicePress: () => void;
+  /** A first-scan tip for someone who has not scanned yet; closing it keeps it closed. */
+  showFirstTip: boolean;
+  onDismissTip: () => void;
+  onOpenHelp: () => void;
 }
 
 export function ScanScreen({
@@ -118,6 +124,7 @@ export function ScanScreen({
   scenario,
   onScenario,
   onStart,
+  onStartDemo,
   result,
   onViewResults,
   onVehiclePress,
@@ -144,6 +151,9 @@ export function ScanScreen({
   serviceDue,
   onDismissService,
   onServicePress,
+  showFirstTip,
+  onDismissTip,
+  onOpenHelp,
 }: Props) {
   const styles = useStyles();
   const { colors, urgency, scheme } = useTheme();
@@ -189,6 +199,26 @@ export function ScanScreen({
         </Pressable>
 
         <HealthCard result={result} onViewReport={onViewResults} />
+
+        {showFirstTip && (
+          <View style={styles.tip}>
+            <View style={[styles.faultIcon, { backgroundColor: urgency.Informational.bg }]}>
+              <Icon name="info" size={20} color={urgency.Informational.accent} />
+            </View>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={styles.faultTitle}>New here?</Text>
+              <Text style={styles.faultSub}>
+                Plug your OBD2 adapter into the diagnostic port, usually under the dashboard near your knees. Turn the ignition on, then choose your adapter below.
+              </Text>
+              <Pressable onPress={onOpenHelp} accessibilityRole="link" hitSlop={8}>
+                <Text style={[styles.tipLink, { color: urgency.Informational.fg }]}>Which adapter works?</Text>
+              </Pressable>
+            </View>
+            <Pressable onPress={onDismissTip} accessibilityRole="button" accessibilityLabel="Close tip" hitSlop={16}>
+              <Icon name="close" size={16} color={colors.muted} />
+            </Pressable>
+          </View>
+        )}
 
         {renewals.length > 0 && (
           <View style={styles.attention}>
@@ -310,6 +340,11 @@ export function ScanScreen({
             </Text>
           </Pressable>
           <Text style={styles.note}>Ignition on, engine can be off</Text>
+          {!scanning && (
+            <Pressable onPress={onStartDemo} accessibilityRole="button" style={styles.demoLink}>
+              <Text style={styles.demoLinkText}>No adapter yet? Try a demo scan</Text>
+            </Pressable>
+          )}
         </View>
 
         <View>
@@ -522,6 +557,10 @@ const useStyles = makeStyles((t) => {
     metricUnit: { fontFamily: fonts.ui, fontSize: 11, letterSpacing: 0, color: c.muted },
 
     attention: { ...card, padding: 16, gap: 10, ...t.shadow },
+    tip: { ...card, padding: 16, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+    demoLink: { minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
+    demoLinkText: { fontFamily: fonts.uiBold, fontSize: 13, color: '#171915', textDecorationLine: 'underline' },
+    tipLink: { fontFamily: fonts.uiBold, fontSize: 12, minHeight: 20 },
     attentionHead: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 4 },
     count: { backgroundColor: t.urgency.Critical.bg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
     countText: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.8, color: t.urgency.Critical.fg },

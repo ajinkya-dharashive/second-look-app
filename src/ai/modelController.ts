@@ -1,5 +1,5 @@
-import { isLoaded, loadModel, releaseModel } from './llm';
-import { formatSize, ModelSpec, recommendedModel } from './models';
+import { isLoaded, loadedModelId, loadModel, releaseModel } from './llm';
+import { fitsMemory, formatSize, MODELS, modelById, ModelSpec, recommendedModel } from './models';
 import { deleteModel, deviceRamBytes, downloadModel, hasRoomFor, isDownloaded } from './modelStore';
 
 /** `downloaded` = on disk but not loaded into memory. */
@@ -10,15 +10,18 @@ export interface ModelState {
   /** 0..1 while downloading. */
   progress: number;
   error: string | null;
+  /** The model on the phone, or the one chosen to download next. Only one model is kept at a time. */
+  modelId: string;
 }
 
 /**
  * The model's download and load state lives here, outside any screen, so a download keeps going when the
  * owner switches tab or page, and the screen picks up where it is when they come back.
+ * Only one model is kept on the phone: to switch, the owner deletes it and picks another.
  */
-export const model: ModelSpec = recommendedModel(deviceRamBytes());
+export const recommended: ModelSpec = recommendedModel(deviceRamBytes());
 
-let state: ModelState = { phase: isLoaded() ? 'ready' : 'checking', progress: 0, error: null };
+let state: ModelState = { phase: isLoaded() ? 'ready' : 'checking', progress: 0, error: null, modelId: loadedModelId() ?? recommended.id };
 const listeners = new Set<() => void>();
 let abort: AbortController | null = null;
 let checked = false;
@@ -30,6 +33,8 @@ function set(patch: Partial<ModelState>) {
 
 export const getState = (): ModelState => state;
 
+export const currentModel = (): ModelSpec => modelById(state.modelId);
+
 export function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -37,22 +42,36 @@ export function subscribe(listener: () => void): () => void {
 
 const message = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
-/** Looks for the model file once. Later calls do nothing. */
+/** Looks on the phone for a downloaded model, once. Later calls do nothing. */
 export async function check(): Promise<void> {
   if (checked || state.phase !== 'checking') return;
   checked = true;
   try {
-    set({ phase: (await isDownloaded(model)) ? 'downloaded' : 'idle' });
+    for (const m of MODELS) {
+      if (await isDownloaded(m)) {
+        set({ phase: 'downloaded', modelId: m.id });
+        return;
+      }
+    }
+    set({ phase: 'idle' });
   } catch (e) {
     set({ phase: 'idle', error: message(e, 'Could not check for the model.') });
   }
+}
+
+/** Picks which model to download next. Only possible while none is on the phone and nothing is downloading. */
+export function select(id: string): void {
+  if (state.phase !== 'idle') return;
+  const model = MODELS.find((m) => m.id === id);
+  if (!model || !fitsMemory(model, deviceRamBytes())) return;
+  set({ modelId: id, error: null });
 }
 
 export async function load(): Promise<void> {
   if (state.phase === 'loading' || state.phase === 'ready') return;
   set({ error: null, phase: 'loading' });
   try {
-    await loadModel(model);
+    await loadModel(currentModel());
     set({ phase: 'ready' });
   } catch (e) {
     set({ error: message(e, 'Could not load the model.'), phase: 'idle' });
@@ -62,6 +81,7 @@ export async function load(): Promise<void> {
 export async function download(): Promise<void> {
   if (state.phase === 'downloading') return;
   set({ error: null });
+  const model = currentModel();
   if (!hasRoomFor(model)) {
     set({ error: `Not enough free storage. Free up about ${formatSize(model.sizeBytes)} and try again.` });
     return;
@@ -81,8 +101,9 @@ export function cancel(): void {
   abort?.abort();
 }
 
+/** Deletes the model on the phone, freeing the choice again. */
 export async function remove(): Promise<void> {
   await releaseModel();
-  deleteModel(model);
+  deleteModel(currentModel());
   set({ error: null, phase: 'idle' });
 }

@@ -151,3 +151,45 @@ export async function syncServiceReminders(
     return 'unavailable';
   }
 }
+
+/** Cancels every scheduled reminder, for "delete all my data". Never throws. */
+export async function cancelAllReminders(): Promise<void> {
+  const N = load();
+  if (!N) return;
+  try {
+    await N.cancelAllScheduledNotificationsAsync();
+  } catch {
+    // Nothing scheduled, or notifications unavailable.
+  }
+}
+
+/** 'unasked' = the phone has not been asked yet; 'unavailable' = this build or platform cannot send notifications. */
+export type ReminderStatus = 'on' | 'off' | 'unasked' | 'unavailable';
+
+export async function reminderStatus(): Promise<ReminderStatus> {
+  const N = load();
+  if (!N) return 'unavailable';
+  try {
+    const p = await N.getPermissionsAsync();
+    if (p.granted) return 'on';
+    return p.status === 'undetermined' ? 'unasked' : 'off';
+  } catch {
+    return 'unavailable';
+  }
+}
+
+/** Asks for notification permission now, from the owner's own tap. True when it is granted. */
+export async function requestReminderPermission(): Promise<boolean> {
+  const N = load();
+  if (!N) return false;
+  try {
+    // Android needs the channels to exist before it can show the permission prompt.
+    if (Platform.OS === 'android') {
+      await N.setNotificationChannelAsync(CHANNEL, { name: 'Renewal reminders', importance: N.AndroidImportance.DEFAULT });
+      await N.setNotificationChannelAsync(SERVICE_CHANNEL, { name: 'Service reminders', importance: N.AndroidImportance.DEFAULT });
+    }
+    return (await N.requestPermissionsAsync()).granted;
+  } catch {
+    return false;
+  }
+}

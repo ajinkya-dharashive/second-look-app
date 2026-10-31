@@ -17,7 +17,10 @@ export type IconName =
   | 'engine'
   | 'gauge'
   | 'history'
+  | 'help'
   | 'home'
+  | 'info'
+  | 'lock'
   | 'scan'
   | 'search'
   | 'send'
@@ -76,6 +79,27 @@ function paths(name: IconName, color: string) {
           <Path d="M4.2 17a9 9 0 1 1 15.6 0" />
           <Path d="m12 14 4-5" />
           <Circle cx="12" cy="14" r="1.5" />
+        </>
+      );
+    case 'help':
+      return (
+        <>
+          <Circle cx="12" cy="12" r="9" />
+          <Path d="M9.6 9.4a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1.1 1-1.1 1.8M12 17h.01" />
+        </>
+      );
+    case 'info':
+      return (
+        <>
+          <Circle cx="12" cy="12" r="9" />
+          <Path d="M12 11v5M12 8h.01" />
+        </>
+      );
+    case 'lock':
+      return (
+        <>
+          <Rect x={5} y={11} width={14} height={9.5} rx={2.5} />
+          <Path d="M8 11V8a4 4 0 0 1 8 0v3" />
         </>
       );
     case 'history':

@@ -23,12 +23,25 @@ let manager: BleManager | null = null;
 const ble = () => (manager ??= new BleManager());
 
 /** Android 12+ needs BLUETOOTH_SCAN/CONNECT; older versions need location for BLE scans. */
+const androidPermissions = () =>
+  Number(Platform.Version) >= 31
+    ? [PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN, PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT]
+    : [PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION];
+
+/** True on an Android phone that has not yet allowed what scanning needs, so an explanation can come before the system prompt. */
+export async function bluetoothPermissionNeeded(): Promise<boolean> {
+  if (Platform.OS !== 'android') return false;
+  try {
+    const checks = await Promise.all(androidPermissions().map((p) => PermissionsAndroid.check(p)));
+    return !checks.every(Boolean);
+  } catch {
+    return false;
+  }
+}
+
 export async function ensurePermissions(): Promise<void> {
   if (Platform.OS !== 'android') return;
-  const perms =
-    Number(Platform.Version) >= 31
-      ? [PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN, PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT]
-      : [PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION];
+  const perms = androidPermissions();
   const granted = await PermissionsAndroid.requestMultiple(perms);
   if (!perms.every((p) => granted[p] === PermissionsAndroid.RESULTS.GRANTED)) throw new BlePermissionError();
 }

@@ -40,6 +40,16 @@ export function billPhotoUri(name: string): string {
   return new File(billsDir(), name).uri;
 }
 
+/** Deletes every kept photo, for "delete all my data". */
+export function deleteAllBillPhotos(): void {
+  try {
+    const dir = billsDir();
+    if (dir.exists) dir.delete();
+  } catch {
+    // Nothing to clean up.
+  }
+}
+
 /** Deletes photo files; missing files are ignored. */
 export function deleteBillPhotos(names: string[]): void {
   for (const name of names) {

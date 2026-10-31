@@ -24,3 +24,5 @@ export function pickBillPhoto(_source: PhotoSource): Promise<PickResult> {
 export const billPhotoUri = (name: string): string => name;
 
 export function deleteBillPhotos(_names: string[]): void {}
+
+export function deleteAllBillPhotos(): void {}

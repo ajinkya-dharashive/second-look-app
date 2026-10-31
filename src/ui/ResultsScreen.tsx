@@ -21,9 +21,11 @@ interface Props {
   onAskAi?: () => void;
   /** How each code has behaved across this car's scans, so repeats can be pointed out. */
   tracks?: CodeTrack[];
+  /** The sample demo scan: made-up codes, shown with a banner and never saved. */
+  demo?: boolean;
 }
 
-export function ResultsScreen({ result, error, onScanAgain, onClear, onShareReport, onAskAi, tracks = [] }: Props) {
+export function ResultsScreen({ result, error, onScanAgain, onClear, onShareReport, onAskAi, tracks = [], demo = false }: Props) {
   const styles = useStyles();
   const { urgency: urgencyStyle } = useTheme();
   if (error) {
@@ -63,6 +65,7 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onShareRepo
   if (result.codes.length === 0) {
     return (
       <Page center>
+        {demo && <DemoBanner />}
         <View style={[styles.bigBubble, { backgroundColor: urgencyStyle.Low.bg }]}>
           <Text style={[styles.bigBubbleText, { color: urgencyStyle.Low.accent }]}>✓</Text>
         </View>
@@ -85,6 +88,7 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onShareRepo
 
   return (
     <Page>
+      {demo && <DemoBanner />}
       <View style={styles.header}>
         <View>
           <Text style={styles.overline}>DIAGNOSTICS</Text>
@@ -121,6 +125,17 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onShareRepo
         </Pressable>
       )}
     </Page>
+  );
+}
+
+/** Marks the sample scan so nobody mistakes its made-up codes for their own car. */
+function DemoBanner() {
+  const styles = useStyles();
+  const { urgency } = useTheme();
+  return (
+    <View style={[styles.demoBanner, { backgroundColor: urgency.Informational.bg }]} accessibilityRole="summary">
+      <Text style={[styles.demoText, { color: urgency.Informational.fg }]}>DEMO · Sample codes, not your car. Nothing is saved.</Text>
+    </View>
   );
 }
 
@@ -218,6 +233,8 @@ const useStyles = makeStyles((t) => {
     h2: { fontFamily: fonts.uiBold, fontSize: 24, letterSpacing: -0.8, color: c.text },
     muted: { fontFamily: fonts.ui, fontSize: 12, color: c.muted },
 
+    demoBanner: { alignSelf: 'stretch', borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14 },
+    demoText: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.6, textAlign: 'center' },
     header: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
     count: { backgroundColor: t.urgency.Critical.bg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
     countText: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.8, color: t.urgency.Critical.fg },

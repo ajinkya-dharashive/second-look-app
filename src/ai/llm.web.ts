@@ -10,6 +10,8 @@ export async function loadModel(_model: ModelSpec): Promise<void> {
 
 export async function releaseModel(): Promise<void> {}
 
+export const loadedModelId = (): string | null => null;
+
 export function isLoaded(): boolean {
   return false;
 }

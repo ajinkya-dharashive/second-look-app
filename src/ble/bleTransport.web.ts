@@ -13,6 +13,10 @@ export class BlePermissionError extends Error {}
 
 export async function ensurePermissions(): Promise<void> {}
 
+export async function bluetoothPermissionNeeded(): Promise<boolean> {
+  return false;
+}
+
 export function scanForAdapters(_onFound: (a: AdapterInfo) => void, onDone: (error?: Error) => void): () => void {
   onDone(new Error('Bluetooth is not available in the browser'));
   return () => {};

@@ -1,7 +1,9 @@
-import { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Linking, ScrollView, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
+import { reminderRow } from '../info/reminderRow';
 import { clearLog, getLog } from '../log/logger';
+import { ReminderStatus, reminderStatus } from '../reminders/notifications';
 import { Garage } from '../storage/garage';
 import { initials, Profile } from '../storage/profileStore';
 import { vehicleLabel } from '../storage/vehicleStore';
@@ -21,6 +23,11 @@ interface Props {
   onOpenDocuments: () => void;
   onOpenBattery: () => void;
   onOpenBackup: () => void;
+  onOpenHelp: () => void;
+  onOpenPrivacy: () => void;
+  onOpenAbout: () => void;
+  /** Asks for notification permission now, then sets up the reminders. */
+  onEnableReminders: () => Promise<void>;
   historyCount: number;
   onShareReport: () => void;
 }
@@ -32,12 +39,26 @@ const MODES: { key: ThemeMode; label: string }[] = [
 ];
 
 /** Menu of settings pages. Each row opens its own page, like the Code library. */
-export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, onOpenVehicles, onOpenLibrary, onOpenManageAi, onOpenService, onOpenHistory, onOpenDocuments, onOpenBattery, onOpenBackup, historyCount, onShareReport }: Props) {
+export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, onOpenVehicles, onOpenLibrary, onOpenManageAi, onOpenService, onOpenHistory, onOpenDocuments, onOpenBattery, onOpenBackup, onOpenHelp, onOpenPrivacy, onOpenAbout, onEnableReminders, historyCount, onShareReport }: Props) {
   const styles = useStyles();
   const { mode, setMode } = useTheme();
   const count = garage.vehicles.length;
   const [, refresh] = useState(0);
   const lines = getLog().length;
+  const [reminders, setReminders] = useState<ReminderStatus>('unavailable');
+  useEffect(() => {
+    reminderStatus().then(setReminders);
+  }, []);
+  const remindersRow = reminderRow(reminders);
+
+  async function onRemindersPress() {
+    if (remindersRow?.action === 'ask') {
+      await onEnableReminders();
+      setReminders(await reminderStatus());
+    } else {
+      Linking.openSettings().catch(() => {});
+    }
+  }
 
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
@@ -77,7 +98,15 @@ export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, on
             onPress={onOpenProfile}
           />
           <MenuRow icon="gauge" title="Manage AI" sub="Model download, storage and saved chats" onPress={onOpenManageAi} />
+          {remindersRow && <MenuRow icon="clock" title="Reminders" sub={remindersRow.sub} onPress={onRemindersPress} />}
           <MenuRow icon="backup" title="Backup and restore" sub="Save everything to a file, or move to a new phone" onPress={onOpenBackup} />
+        </View>
+
+        <Text style={styles.sectionLabel}>SUPPORT</Text>
+        <View style={styles.group}>
+          <MenuRow icon="help" title="Help" sub="Answers to common questions, and how to reach us" onPress={onOpenHelp} />
+          <MenuRow icon="lock" title="Privacy" sub="What stays on your phone, and delete my data" onPress={onOpenPrivacy} />
+          <MenuRow icon="info" title="About" sub="Version, credits and licences" onPress={onOpenAbout} />
         </View>
 
         <View style={styles.appearance}>
