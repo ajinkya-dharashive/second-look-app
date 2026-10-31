@@ -61,6 +61,16 @@ describe('buildMessages', () => {
     expect(msgs).toHaveLength(1 + 6 + 1);
     expect(msgs[1].content).toBe('m4');
   });
+
+  test('a long history is trimmed from the oldest turn so the prompt fits the context window', () => {
+    const long = 'x'.repeat(1500);
+    const history: ChatMessage[] = Array.from({ length: 6 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: long }));
+    const msgs = buildMessages({ codes: [code('P0420')], live: [] }, history, 'Next?');
+    const chars = msgs.reduce((n, m) => n + m.content.length, 0);
+    expect(chars).toBeLessThanOrEqual(5100);
+    expect(msgs[1].role).toBe('user');
+    expect(msgs[msgs.length - 1].content).toBe('Next?');
+  });
 });
 
 describe('recommendedModel', () => {

@@ -13,6 +13,7 @@ import {
   parseFreezeRpm,
   parseFreezeSpeed,
   parseFreezeTrim,
+  isAdapterError,
   parseRpm,
   parseSpeed,
 } from './obdParser';
@@ -50,7 +51,7 @@ export interface ScanResult {
   freeze?: FreezeFrame | null;
 }
 
-export type ScanErrorKind = 'connect' | 'init' | 'lost' | 'permission';
+export type ScanErrorKind = 'connect' | 'init' | 'lost' | 'permission' | 'refused';
 
 export class ScanError extends Error {
   constructor(
@@ -143,7 +144,10 @@ export async function runScan(
 
     onStatus('codes');
     // An empty Mode 03 reply is "no codes", not an error.
-    const codes = parseDtcs(await t.send('03')).map((c) => lookupDtc(c, make));
+    const codesReply = await t.send('03');
+    // "Unable to connect" and bus errors mean the car was never read, which must not look like a clean car.
+    if (isAdapterError(codesReply)) throw new ScanError('init', 'Adapter could not reach the car');
+    const codes = parseDtcs(codesReply).map((c) => lookupDtc(c, make));
     log('scan', `codes: ${codes.length === 0 ? 'none' : codes.map((c) => c.code).join(' ')}`);
 
     let live: LiveData = { rpm: null, coolantC: null, speedKmh: null };
@@ -176,10 +180,14 @@ export async function clearCodes(t: ObdTransport): Promise<void> {
   try {
     log('scan', 'clear codes started');
     await t.connect();
-    await initAdapter(t);
-    log('scan', `clear codes reply: ${await t.send('04')}`);
+    if (!(await initAdapter(t)) && !(await initAdapter(t))) throw new ScanError('init', 'Adapter did not respond');
+    const reply = await t.send('04');
+    log('scan', `clear codes reply: ${reply}`);
+    // A positive answer to Mode 04 is 44; anything else (NO DATA, 7F 04 ..., an error) means nothing was cleared.
+    if (!reply.toUpperCase().replace(/[^0-9A-F]/g, '').includes('44')) throw new ScanError('refused', 'The car did not accept the request');
   } catch (e) {
     log('scan', `clear codes failed: ${(e as Error).name}: ${(e as Error).message}`);
+    if (e instanceof ScanError) throw e;
     if (e instanceof TransportError) throw new ScanError('lost', e.message);
     throw new ScanError('connect', 'Device not found');
   } finally {

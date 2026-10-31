@@ -35,6 +35,26 @@ export function buildBackup(stored: Record<string, string | null>, photos: Recor
   return { app: BACKUP_APP, version: BACKUP_VERSION, createdAt: now.toISOString(), keys, photos };
 }
 
+/**
+ * Writes the same JSON as `JSON.stringify(buildBackup(...))`, but in pieces, reading one photo at a time, so a
+ * backup with many photos never has to hold them all in memory at once.
+ */
+export async function writeBackupParts(
+  stored: Record<string, string | null>,
+  photoNames: string[],
+  readPhoto: (name: string) => Promise<string>,
+  emit: (part: string) => Promise<void>,
+  now: Date = new Date(),
+): Promise<void> {
+  const head = JSON.stringify(buildBackup(stored, {}, now));
+  // `head` ends with `"photos":{}}`: reopen the photos object, add each photo, then close both again.
+  await emit(head.slice(0, -2));
+  for (let i = 0; i < photoNames.length; i++) {
+    await emit(`${i > 0 ? ',' : ''}${JSON.stringify(photoNames[i])}:${JSON.stringify(await readPhoto(photoNames[i]))}`);
+  }
+  await emit('}}');
+}
+
 export const backupFileName = (now: Date = new Date()): string => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `second-look-backup-${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}.json`;

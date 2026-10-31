@@ -1,4 +1,5 @@
 import {
+  isAdapterError,
   parseAdapterVoltage,
   parseControlModuleVoltage,
   parseCoolantTemp,
@@ -128,5 +129,17 @@ describe('battery voltage', () => {
   test('control module voltage', () => {
     expect(parseControlModuleVoltage('41 42 38 A4')).toBe(14.5);
     expect(parseControlModuleVoltage('NO DATA')).toBeNull();
+  });
+});
+
+describe('adapter errors and several ECUs', () => {
+  test('adapter errors are told apart from NO DATA', () => {
+    for (const bad of ['UNABLE TO CONNECT', 'CAN ERROR', 'BUS INIT: ...ERROR', 'BUS BUSY', '?']) expect(isAdapterError(bad)).toBe(true);
+    for (const fine of ['NO DATA', '43 00', '']) expect(isAdapterError(fine)).toBe(false);
+  });
+
+  test('each ECU reply is read on its own', () => {
+    // Engine ECU: P0171. Transmission ECU: P0300. Each reply has its own 43 header.
+    expect(parseDtcs('43 01 01 71 00 00 00 00\r43 01 03 00 00 00 00 00')).toEqual(['P0171', 'P0300']);
   });
 });

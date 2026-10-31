@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Directory, File, Paths } from 'expo-file-system';
+import { Directory, File, FileMode, Paths } from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
-import { BackupFile, backupFileName, buildBackup, isBackupKey, ParsedBackup, parseBackup } from './backup';
+import { BackupFile, backupFileName, isBackupKey, ParsedBackup, parseBackup, writeBackupParts } from './backup';
 
 const PREFIX = 'second-look-backup-';
 
@@ -22,15 +22,26 @@ export async function exportBackup(): Promise<ExportResult> {
   try {
     const keys = (await AsyncStorage.getAllKeys()).filter(isBackupKey);
     const stored = Object.fromEntries(await AsyncStorage.multiGet(keys));
-    const photos: Record<string, string> = {};
-    for (const f of listPhotos()) photos[f.name] = await f.base64();
+    const photos = listPhotos();
 
     // Older backups left in the cache hold personal data, so clear them first.
     for (const f of new Directory(Paths.cache).list()) if (f instanceof File && f.name.startsWith(PREFIX)) f.delete();
 
     out = new File(Paths.cache, backupFileName());
     out.create();
-    await out.write(JSON.stringify(buildBackup(stored, photos)));
+    // Written piece by piece, one photo at a time, so many photos do not all sit in memory as one big string.
+    const handle = out.open(FileMode.Truncate);
+    try {
+      const encoder = new TextEncoder();
+      await writeBackupParts(
+        stored,
+        photos.map((f) => f.name),
+        (name) => photos.find((f) => f.name === name)!.base64(),
+        (part) => handle.writeBytes(encoder.encode(part)),
+      );
+    } finally {
+      handle.close();
+    }
     if (!(await Sharing.isAvailableAsync())) return 'unavailable';
     await Sharing.shareAsync(out.uri, { mimeType: 'application/json', UTI: 'public.json', dialogTitle: 'Save your backup' });
     return 'shared';
@@ -77,12 +88,12 @@ export async function restoreBackup(backup: BackupFile): Promise<boolean> {
       f.create();
       await f.write(data, { encoding: 'base64' });
     }
-    // Photos that are not in the backup belong to data being replaced.
-    for (const f of listPhotos()) if (!(f.name in backup.photos)) f.delete();
-
+    // The saved data goes in before anything is deleted, so a failure here leaves the old photos in place.
     const gone = (await AsyncStorage.getAllKeys()).filter((k) => isBackupKey(k) && !(k in backup.keys));
     if (gone.length > 0) await AsyncStorage.multiRemove(gone);
     await AsyncStorage.multiSet(Object.entries(backup.keys));
+    // Photos that are not in the backup belong to data that was just replaced.
+    for (const f of listPhotos()) if (!(f.name in backup.photos)) f.delete();
     return true;
   } catch {
     return false;

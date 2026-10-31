@@ -64,12 +64,14 @@ export function scanForAdapters(
     log('ble', `scan finished: ${seen.size} named devices`);
     onDone();
   };
-  const timer = setTimeout(stop, timeoutMs);
+  // Started once permission is granted, so a slow tap on the system prompt cannot use up the scan time.
+  let timer: ReturnType<typeof setTimeout> | undefined;
   log('ble', 'scan for adapters started');
 
   ensurePermissions()
     .then(() => {
       if (stopped) return;
+      timer = setTimeout(stop, timeoutMs);
       m.startDeviceScan(null, { allowDuplicates: false }, (err, device) => {
         if (err) {
           log('ble', `scan error: ${err.message}`);
@@ -134,13 +136,14 @@ export class BleTransport extends LineTransport {
     let device: Device;
     try {
       device = await m.connectToDevice(this.deviceId, { timeout: 10000 });
+      // Kept at once, so disconnect() can close the link even if discovery below fails.
+      this.device = device;
       log('ble', 'connected; discovering services');
       await device.discoverAllServicesAndCharacteristics();
     } catch (e) {
       log('ble', `connect failed: ${(e as Error).message}`);
       throw new TransportError(`connect failed: ${(e as Error).message}`);
     }
-    this.device = device;
 
     let picked: { write: Characteristic; notify: Characteristic };
     try {

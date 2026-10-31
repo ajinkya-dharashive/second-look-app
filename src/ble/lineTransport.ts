@@ -1,6 +1,9 @@
 import { log, visible } from '../log/logger';
 import { ObdTransport, TransportError } from './transport';
 
+/** How long to let a late reply to a timed-out command arrive (and be thrown away) before the next command goes out. */
+const LATE_REPLY_WAIT_MS = 800;
+
 /**
  * Shared command/reply handling for byte-pipe transports (BLE, WiFi). A subclass supplies
  * `writeRaw` and calls `onData` / `emit` / `fail`; commands go out one at a time and a reply
@@ -11,6 +14,8 @@ export abstract class LineTransport implements ObdTransport {
   private buffer = '';
   private pending: { resolve: (s: string) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> } | null = null;
   private queue: Promise<unknown> = Promise.resolve();
+  /** Set when a command timed out: its reply may still arrive and must not be taken for the next command's. */
+  private recovering = false;
 
   abstract connect(): Promise<void>;
   abstract disconnect(): Promise<void>;
@@ -52,11 +57,16 @@ export abstract class LineTransport implements ObdTransport {
 
   send(command: string, timeoutMs = 5000): Promise<string> {
     // Serialise: one outstanding command at a time.
-    const run = () =>
-      new Promise<string>((resolve, reject) => {
+    const run = async () => {
+      if (this.recovering) {
+        this.recovering = false;
+        await new Promise((r) => setTimeout(r, LATE_REPLY_WAIT_MS));
+      }
+      return new Promise<string>((resolve, reject) => {
         this.buffer = '';
         const timer = setTimeout(() => {
           this.pending = null;
+          this.recovering = true;
           // What arrived before the timeout (if anything) is the best clue to why the adapter went quiet.
           log('obd', `TIMEOUT after ${timeoutMs}ms waiting for ${command}; partial reply: "${visible(this.buffer)}"`);
           reject(new TransportError(`timeout waiting for reply to ${command}`));
@@ -65,6 +75,7 @@ export abstract class LineTransport implements ObdTransport {
         log('obd', `TX ${command}`);
         this.writeRaw(`${command}\r`).catch((e: Error) => this.fail(e instanceof TransportError ? e : new TransportError(e.message)));
       });
+    };
 
     const next = this.queue.then(run, run);
     this.queue = next.catch(() => {});

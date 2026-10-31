@@ -1,4 +1,4 @@
-import { backupFileName, buildBackup, describeSummary, isBackupKey, isSafePhotoName, parseBackup, summarize } from './backup';
+import { backupFileName, writeBackupParts, buildBackup, describeSummary, isBackupKey, isSafePhotoName, parseBackup, summarize } from './backup';
 
 const stored = {
   'obd.vehicles': JSON.stringify([{ id: 'v1' }, { id: 'v2' }]),
@@ -79,5 +79,25 @@ describe('summary', () => {
     if (!r.ok) throw new Error('should parse');
     expect(summarize(r.file)).toEqual({ vehicles: 2, scans: 3, jobs: 1, photos: 2, chats: 1 });
     expect(describeSummary(summarize(r.file))).toBe('2 vehicles, 3 scans, 1 service job, 2 photos, 1 saved chat');
+  });
+});
+
+describe('writeBackupParts', () => {
+  const now = new Date('2026-01-02T03:04:05Z');
+  const photos = { 'bill-a.jpg': 'QUJD', 'bill-b.png': 'REVG' };
+
+  async function written(names: string[]) {
+    let out = '';
+    await writeBackupParts(stored, names, async (n) => photos[n as keyof typeof photos], async (p) => void (out += p), now);
+    return out;
+  }
+
+  test('produces the same JSON as buildBackup, with or without photos', async () => {
+    expect(JSON.parse(await written(['bill-a.jpg', 'bill-b.png']))).toEqual(buildBackup(stored, photos, now));
+    expect(JSON.parse(await written([]))).toEqual(buildBackup(stored, {}, now));
+  });
+
+  test('the result is a valid backup', async () => {
+    expect(parseBackup(await written(['bill-a.jpg'])).ok).toBe(true);
   });
 });

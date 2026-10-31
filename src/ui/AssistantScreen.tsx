@@ -39,6 +39,15 @@ export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChat
   const frame = useRef<{ measureInWindow: (done: (x: number, y: number, w: number, h: number) => void) => void } | null>(null);
   const [screenTop, setScreenTop] = useState(0);
   const error = modelError ?? chatError;
+  // False once the screen has closed, so a reply still being written is stopped and neither shown nor saved.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      void stop();
+    };
+  }, []);
 
   // Reopen the chosen conversation, else the latest one for this scan or code, else start a new one.
   // The starter question is only prefilled for a new conversation.
@@ -91,8 +100,9 @@ export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChat
         return;
       }
       const reply = await ask(prompt, (partial) =>
-        setMessages((m) => [...m.slice(0, -1), { role: 'assistant', content: partial }]),
+        alive.current && setMessages((m) => [...m.slice(0, -1), { role: 'assistant', content: partial }]),
       );
+      if (!alive.current) return;
       const finished: ChatMessage[] = [
         ...history,
         { role: 'user', content: question },
@@ -101,10 +111,11 @@ export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChat
       setMessages(finished);
       void saveChat(chatId, finished);
     } catch (e) {
+      if (!alive.current) return;
       setMessages((m) => m.slice(0, -1));
       setChatError(e instanceof Error ? e.message : 'Something went wrong.');
     } finally {
-      setBusy(false);
+      if (alive.current) setBusy(false);
     }
   }
 

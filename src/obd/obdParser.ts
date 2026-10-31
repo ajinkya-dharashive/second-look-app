@@ -12,39 +12,57 @@ const TYPE_LETTERS = ['P', 'C', 'B', 'U'] as const;
  */
 export function parseDtcs(raw: string, header = '43'): string[] {
   const text = raw.toUpperCase();
-  if (text.includes('NO DATA') || text.includes('UNABLE') || text.includes('ERROR')) {
+  if (text.includes('NO DATA') || isAdapterError(raw)) {
     return [];
   }
 
-  let hex = '';
+  // Each ECU answers with its own message, and each message starts with the header byte. Messages are kept apart
+  // so one ECU's header is never read as another's code data.
+  const messages: string[] = [];
   for (const line of text.split(/[\r\n]+/)) {
     let l = line.trim();
     if (l === '' || l === '>' || l.startsWith('SEARCHING')) continue;
-    // Multi-frame prefix like "0:" / "1:"; a bare 3-digit length line is dropped.
-    const prefix = /^[0-9A-F]:/.exec(l);
+    // Multi-frame prefix like "0:" / "1:": frame 0 starts a message, later frames continue it.
+    // A bare 3-digit length line is dropped.
+    const prefix = /^([0-9A-F]):/.exec(l);
     if (prefix) {
-      l = l.slice(prefix[0].length);
-    } else if (/^[0-9A-F]{3}$/.test(l)) {
+      const body = l.slice(prefix[0].length).replace(/[^0-9A-F]/g, '');
+      if (prefix[1] === '0' || messages.length === 0) messages.push(body);
+      else messages[messages.length - 1] += body;
       continue;
     }
-    hex += l.replace(/[^0-9A-F]/g, '');
+    if (/^[0-9A-F]{3}$/.test(l)) continue;
+    messages.push(l.replace(/[^0-9A-F]/g, ''));
   }
-
-  const start = hex.indexOf(header);
-  if (start < 0) return [];
-  hex = hex.slice(start + 2);
-
-  // CAN replies carry a count byte after 43; legacy protocols do not.
-  // With a count byte, the rest is a multiple of 4 hex chars plus 2.
-  if (hex.length % 4 === 2) hex = hex.slice(2);
 
   const codes: string[] = [];
-  for (let i = 0; i + 4 <= hex.length; i += 4) {
-    const pair = hex.slice(i, i + 4);
-    if (pair === '0000') continue;
-    codes.push(decodeDtc(pair));
+  for (let hex of messages) {
+    const start = hex.indexOf(header);
+    if (start < 0) continue;
+    hex = hex.slice(start + 2);
+
+    // CAN replies carry a count byte after 43; legacy protocols do not.
+    // With a count byte, the rest is a multiple of 4 hex chars plus 2.
+    if (hex.length % 4 === 2) hex = hex.slice(2);
+
+    for (let i = 0; i + 4 <= hex.length; i += 4) {
+      const pair = hex.slice(i, i + 4);
+      if (pair === '0000') continue;
+      const code = decodeDtc(pair);
+      if (!codes.includes(code)) codes.push(code);
+    }
   }
   return codes;
+}
+
+/**
+ * True when the adapter says it could not talk to the car ("UNABLE TO CONNECT", "CAN ERROR", "BUS BUSY", ...).
+ * That is not the same as "NO DATA", which means the car answered with nothing to report.
+ */
+export function isAdapterError(raw: string): boolean {
+  const text = raw.toUpperCase();
+  if (text.includes('NO DATA')) return false;
+  return /UNABLE|ERROR|BUS BUSY|STOPPED|BUFFER FULL/.test(text) || /^\s*\?\s*$/.test(text);
 }
 
 /** Four hex characters (two bytes) to a code such as P0171. */

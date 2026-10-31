@@ -5,7 +5,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 
 import { ScanResult } from '../obd/scanner';
-import { loadHistory, MAX_HISTORY, saveHistory, scansFor, scansUpTo, withScan } from './scanStore';
+import { cleanHistory, loadHistory, MAX_HISTORY, saveHistory, scansFor, scansUpTo, withScan } from './scanStore';
 
 const scan = (timestamp: number): ScanResult => ({
   timestamp,
@@ -70,5 +70,15 @@ describe('loadHistory', () => {
   test('survives corrupt data', async () => {
     mem.set('obd.history', '{not json');
     expect(await loadHistory()).toEqual([]);
+  });
+});
+
+describe('cleanHistory', () => {
+  const ok = { timestamp: 1, codes: [{ code: 'P0171' }], live: { rpm: null, coolantC: null, speedKmh: null } };
+  test('keeps well-formed scans and drops the rest', () => {
+    expect(cleanHistory([ok, null, 'x', { timestamp: 2 }, { ...ok, codes: [null] }])).toHaveLength(1);
+  });
+  test('anything that is not a list is empty', () => {
+    expect(cleanHistory({ a: 1 })).toEqual([]);
   });
 });

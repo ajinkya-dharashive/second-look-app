@@ -33,6 +33,8 @@ export interface ChatMessage {
 
 const MAX_CODES = 8;
 const MAX_HISTORY = 6;
+/** Room for the prompt in a 2048-token window after reserving the answer: about 1,700 tokens at a cautious 3 characters each. */
+const MAX_PROMPT_CHARS = 5100;
 
 /** Shown instead of an answer whenever a question is outside vehicle topics. */
 export const SCOPE_REFUSAL =
@@ -91,15 +93,15 @@ function describeCode(e: DtcEntry): string {
 }
 
 /** Facts from the current scan, kept short so a small model keeps its context window. */
-export function buildFacts(ctx: ChatContext): string {
+export function buildFacts(ctx: ChatContext, maxCodes = MAX_CODES): string {
   const lines: string[] = [];
   if (ctx.vehicle) lines.push(`Vehicle: ${ctx.vehicle}`);
   if (ctx.codes.length === 0) {
     lines.push('Fault codes: none stored.');
   } else {
     lines.push('Fault codes:');
-    lines.push(...ctx.codes.slice(0, MAX_CODES).map(describeCode));
-    if (ctx.codes.length > MAX_CODES) lines.push(`(${ctx.codes.length - MAX_CODES} more not shown)`);
+    lines.push(...ctx.codes.slice(0, maxCodes).map(describeCode));
+    if (ctx.codes.length > maxCodes) lines.push(`(${ctx.codes.length - maxCodes} more not shown)`);
   }
   if (ctx.live.length) {
     lines.push('Live data:');
@@ -111,9 +113,16 @@ export function buildFacts(ctx: ChatContext): string {
 /** System prompt plus facts, then the most recent turns, ending with the new user question. */
 export function buildMessages(ctx: ChatContext, history: ChatMessage[], question: string): ChatMessage[] {
   const recent = history.filter((m) => m.role !== 'system').slice(-MAX_HISTORY);
-  return [
-    { role: 'system', content: `${SYSTEM_PROMPT}\n\nScan facts:\n${buildFacts(ctx)}` },
-    ...recent,
-    { role: 'user', content: question.trim() },
-  ];
+  const user: ChatMessage = { role: 'user', content: question.trim() };
+  const system = (maxCodes: number): ChatMessage => ({ role: 'system', content: `${SYSTEM_PROMPT}\n\nScan facts:\n${buildFacts(ctx, maxCodes)}` });
+  const size = (maxCodes: number) => system(maxCodes).content.length + user.content.length + recent.reduce((n, m) => n + m.content.length, 0);
+
+  // The model's window is small and its answer needs room too: drop the oldest turns, then the last codes, until it fits.
+  while (recent.length > 0 && size(MAX_CODES) > MAX_PROMPT_CHARS) {
+    recent.shift();
+    while (recent[0]?.role === 'assistant') recent.shift();
+  }
+  let maxCodes = MAX_CODES;
+  while (maxCodes > 1 && size(maxCodes) > MAX_PROMPT_CHARS) maxCodes -= 1;
+  return [system(maxCodes), ...recent, user];
 }

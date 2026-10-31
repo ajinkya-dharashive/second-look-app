@@ -44,15 +44,28 @@ export async function saveHistory(history: ScanResult[]): Promise<void> {
   await AsyncStorage.setItem(KEY, JSON.stringify(history));
 }
 
+/** Keeps only scans with the fields the screens rely on, so one bad record from storage cannot break them. */
+export function cleanHistory(raw: unknown): ScanResult[] {
+  if (!Array.isArray(raw)) return [];
+  const isCode = (c: unknown) => typeof c === 'object' && c !== null && typeof (c as { code?: unknown }).code === 'string';
+  return raw
+    .filter((s): s is ScanResult => {
+      if (typeof s !== 'object' || s === null) return false;
+      const r = s as Partial<ScanResult>;
+      return typeof r.timestamp === 'number' && Array.isArray(r.codes) && r.codes.every(isCode) && typeof r.live === 'object' && r.live !== null;
+    })
+    .map((s) => ({ ...s, pending: Array.isArray(s.pending) ? s.pending.filter(isCode) : undefined }));
+}
+
 export async function loadHistory(): Promise<ScanResult[]> {
   try {
     const raw = await AsyncStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as ScanResult[];
+    if (raw) return cleanHistory(JSON.parse(raw));
 
     // One-time migration: keep the scan that was saved before history existed.
     const legacy = await AsyncStorage.getItem(LEGACY_KEY);
     if (legacy) {
-      const migrated = [JSON.parse(legacy) as ScanResult];
+      const migrated = cleanHistory([JSON.parse(legacy)]);
       await saveHistory(migrated);
       return migrated;
     }

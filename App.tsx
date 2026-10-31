@@ -92,6 +92,7 @@ const ERROR_TEXT: Record<string, string> = {
   connect: "Device not found. Make sure it's plugged in and powered.",
   init: "The adapter didn't respond. Unplug it, plug it back in, and try again.",
   lost: 'Connection lost. Check the adapter and rescan.',
+  refused: 'The car did not accept the request. Turn the ignition on with the engine off, then try again.',
   permission: 'Bluetooth permission is needed to find your adapter. Allow it in Settings, then try again.',
 };
 
