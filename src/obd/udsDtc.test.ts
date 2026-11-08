@@ -1,0 +1,54 @@
+import { describeStatus, describeStatusStandard, isActiveFault, parseUdsDtcs, parseUnitReply } from './udsDtc';
+
+describe('parseUdsDtcs', () => {
+  test('reads one fault with its status', () => {
+    const r = parseUdsDtcs('7B8 07 59 02 FF D0 08 00 AF');
+    expect(r).toEqual({ kind: 'faults', dtcs: [{ raw: 'D00800', sae: 'U1008', failureType: '00', status: 0xaf }] });
+  });
+  test('reads several faults in one reply, with frame numbers and a length line', () => {
+    const r = parseUdsDtcs('7B8 0B\r0: 59 02 FF 01 71 00 08\r1: 03 00 00 2F 00 00 00');
+    expect(r.kind).toBe('faults');
+    if (r.kind === 'faults') {
+      expect(r.dtcs.map((d) => d.sae)).toEqual(['P0171', 'P0300']);
+      expect(r.dtcs.map((d) => d.status)).toEqual([0x08, 0x2f]);
+    }
+  });
+  test('a unit with no faults gives an empty list', () => expect(parseUdsDtcs('7E8 03 59 02 FF')).toEqual({ kind: 'faults', dtcs: [] }));
+  test('a refusal reports the reason', () => {
+    expect(parseUdsDtcs('77D 03 7F 19 11')).toEqual({ kind: 'refused', code: 0x11 });
+  });
+  test('no answer', () => {
+    expect(parseUdsDtcs('NO DATA')).toEqual({ kind: 'none' });
+    expect(parseUdsDtcs('')).toEqual({ kind: 'none' });
+  });
+});
+
+describe('status bits', () => {
+  test('names only the bits that are set', () => {
+    expect(describeStatus(0x00)).toEqual([]);
+    expect(describeStatus(0x09)).toEqual(['happening now', 'confirmed']);
+    expect(describeStatus(0xaf)).toEqual(['happening now', 'happened on this drive', 'noticed, not yet confirmed', 'confirmed', 'happened since last erased', 'asked for a warning light']);
+  });
+  test('active means failing now or confirmed', () => {
+    expect(isActiveFault(0x08)).toBe(true);
+    expect(isActiveFault(0x01)).toBe(true);
+    expect(isActiveFault(0x20)).toBe(false);
+  });
+});
+
+test('the same bits in the standard names', () => {
+  expect(describeStatusStandard(0x00)).toEqual([]);
+  expect(describeStatusStandard(0x09)).toEqual(['Test failed', 'Confirmed DTC']);
+  expect(describeStatusStandard(0xaf)).toHaveLength(6);
+  expect(describeStatusStandard(0x80)).toEqual(['Warning indicator requested']);
+});
+
+describe('parseUnitReply', () => {
+  test('a normal answer', () => expect(parseUnitReply('7E8 02 7E 00')).toEqual({ responseId: '7E8', positive: true }));
+  test('a "not supported" answer still means a unit is there', () => expect(parseUnitReply('77D 03 7F 3E 11')).toEqual({ responseId: '77D', positive: false }));
+  test('nobody answered', () => {
+    expect(parseUnitReply('NO DATA')).toBeNull();
+    expect(parseUnitReply('')).toBeNull();
+  });
+  test('takes the first line when several units answer', () => expect(parseUnitReply('7E8 02 7E 00\r7E9 02 7E 00')?.responseId).toBe('7E8'));
+});

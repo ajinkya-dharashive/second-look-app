@@ -2,6 +2,7 @@ import { Text, View } from 'react-native';
 import { DtcEntry } from '../dtc/dtcDatabase';
 import { freezeRows, trimNote } from '../obd/freezeFrame';
 import { FreezeFrame } from '../obd/scanner';
+import { TermLabel } from './TermLabel';
 import { fonts, makeStyles } from './theme';
 
 /** Faults the car has noticed but not yet confirmed. They do not light the check-engine light yet. */
@@ -10,7 +11,7 @@ export function PendingPanel({ entries }: { entries: DtcEntry[] }) {
   if (entries.length === 0) return null;
   return (
     <View style={styles.panel}>
-      <Text style={styles.head}>Possible problems building up</Text>
+      <TermLabel plain="Possible problems building up" standard="Pending DTCs" bold />
       <Text style={styles.sub}>The car noticed these once but has not confirmed them, so there is no warning light yet. If they come back they turn into real codes.</Text>
       {entries.map((e) => (
         <View key={e.code} style={styles.row}>
@@ -33,11 +34,11 @@ export function FreezeFrameCard({ freeze }: { freeze: FreezeFrame | null | undef
   const note = trimNote(freeze);
   return (
     <View style={styles.panel}>
-      <Text style={styles.head}>When {freeze.code} was saved</Text>
+      <TermLabel plain={`When ${freeze.code} was saved`} standard="Freeze frame" bold />
       <Text style={styles.sub}>The car recorded these readings at that moment. They help tell a mechanic what the engine was doing.</Text>
       {rows.map((r) => (
         <View key={r.label} style={styles.line}>
-          <Text style={styles.sub}>{r.label}</Text>
+          <TermLabel plain={r.label} standard={r.standard} />
           <Text style={styles.value}>{r.value}</Text>
         </View>
       ))}

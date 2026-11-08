@@ -56,6 +56,12 @@ import { BackupScreen } from './src/ui/BackupScreen';
 import { HelpScreen } from './src/ui/HelpScreen';
 import { PrivacyScreen } from './src/ui/PrivacyScreen';
 import { BatteryScreen, VoltageRead } from './src/ui/BatteryScreen';
+import { FullCheckOutcome, FullCheckScreen } from './src/ui/FullCheckScreen';
+import { runFullCheck } from './src/obd/fullScan';
+import { ModulesOutcome, ModulesScreen } from './src/ui/ModulesScreen';
+import { scanModules } from './src/obd/modulesScan';
+import { buildModulesReport } from './src/obd/modulesReport';
+import { buildFullReport } from './src/obd/fullReport';
 import { DocumentsScreen } from './src/ui/DocumentsScreen';
 import { ThemeProvider, useTheme } from './src/ui/theme';
 import { baseChatId, codeChatId, GENERAL_CHAT_ID, parseChatId, SavedChat, scanChatId } from './src/ai/chatHistory';
@@ -81,7 +87,7 @@ import { addDocPhoto, DocKind, removeDocPhoto, removeVehicleDocs, vehicleDocPhot
 import { addEntry, entriesFor, loadDismissed, loadService, photosOf, removeEntry, removeVehicleEntries, saveDismissed, saveService } from './src/storage/serviceStore';
 
 // The three tabs (Ask AI, Home, Settings), plus pages opened from them (History is a page under Settings). Back from a page returns to the tab it was opened from.
-type Page = 'detail' | 'library' | 'profile' | 'vehicles' | 'vehicle' | 'manageAi' | 'chats' | 'serviceLog' | 'history' | 'documents' | 'battery' | 'backup' | 'help' | 'privacy' | 'about';
+type Page = 'detail' | 'library' | 'profile' | 'vehicles' | 'vehicle' | 'manageAi' | 'chats' | 'serviceLog' | 'history' | 'documents' | 'battery' | 'backup' | 'help' | 'privacy' | 'about' | 'fullCheck' | 'modules';
 type Screen = Tab | Page;
 
 const NO_CONTEXT: ChatContext = { codes: [], live: [] };
@@ -372,6 +378,36 @@ function AppContent() {
     }
   }
 
+  /** The Full check over the chosen connection, with failures turned into plain words. */
+  async function runFullCheckNow(onStep: Parameters<typeof runFullCheck>[2]): Promise<FullCheckOutcome> {
+    try {
+      return { result: await runFullCheck(makeTransport(), lookupDtc, onStep) };
+    } catch (e) {
+      return { error: e instanceof ScanError ? ERROR_TEXT[e.kind] : 'Something went wrong. Try again.' };
+    }
+  }
+
+  /** The control unit scan over the chosen connection, with failures turned into plain words. */
+  async function runModulesScan(onProgress: Parameters<typeof scanModules>[1], signal: AbortSignal): Promise<ModulesOutcome> {
+    try {
+      return { result: await scanModules(makeTransport(), onProgress, signal) };
+    } catch (e) {
+      return { error: e instanceof ScanError ? ERROR_TEXT[e.kind] : 'Something went wrong. Try again.' };
+    }
+  }
+
+  async function shareModules(r: Parameters<typeof buildModulesReport>[0]) {
+    const result = await shareReport(buildModulesReport(r, active ? vehicleLabel(active) : null));
+    if (result === 'copied') Alert.alert('Report copied', 'The report is on your clipboard.');
+    else if (result === 'failed') Alert.alert("Couldn't share the report", 'Try again.');
+  }
+
+  async function shareFullCheck(r: Parameters<typeof buildFullReport>[0]) {
+    const result = await shareReport(buildFullReport(r, active ? vehicleLabel(active) : null));
+    if (result === 'copied') Alert.alert('Report copied', 'The report is on your clipboard.');
+    else if (result === 'failed') Alert.alert("Couldn't share the report", 'Try again.');
+  }
+
   function deleteVehicle(v: Vehicle) {
     confirm('Delete this vehicle?', 'Its saved details, service log, documents and reminders are removed. Past scans stay in History.', 'Delete', () => {
       const next = removeVehicle(garage, v.id);
@@ -505,7 +541,7 @@ function AppContent() {
     };
     confirm(
       'Clear codes?',
-      'This turns the check-engine light off and erases the snapshot the car saved. If the problem is still there, the light comes back. It also resets emissions readiness, so a PUC test may not pass until you have driven for a while. Only clear codes once the problem is fixed.',
+      'This turns the check-engine light off and erases the snapshot the car saved. If the problem is still there, the light comes back. It also restarts the car\u2019s own health tests, so a PUC test may not pass until you have driven for a while. Only clear codes once the problem is fixed.',
       'Clear codes',
       go,
     );
@@ -627,6 +663,8 @@ function AppContent() {
             onOpenHistory={() => openPage('history', 'settings')}
             onOpenDocuments={() => openPage('documents', 'settings')}
             onOpenBattery={() => openPage('battery', 'settings')}
+            onOpenFullCheck={() => openPage('fullCheck', 'settings')}
+            onOpenModules={() => openPage('modules', 'settings')}
             onOpenBackup={() => openPage('backup', 'settings')}
             onOpenHelp={() => openPage('help', 'settings')}
             onOpenPrivacy={() => openPage('privacy', 'settings')}
@@ -655,6 +693,8 @@ function AppContent() {
           />
         )}
         {screen === 'battery' && <BatteryScreen ready={adapterReady} onRead={readVoltage} onGoHome={() => setScreen('scan')} />}
+        {screen === 'fullCheck' && <FullCheckScreen ready={adapterReady} onRun={runFullCheckNow} onShare={shareFullCheck} onGoHome={() => setScreen('scan')} />}
+        {screen === 'modules' && <ModulesScreen ready={adapterReady} onRun={runModulesScan} onShare={shareModules} lookup={lookupDtc} onGoHome={() => setScreen('scan')} />}
         {screen === 'backup' && <BackupScreen onRestored={loadAll} />}
         {screen === 'help' && <HelpScreen appVersion={appJson.expo.version} onShareReport={shareDiagnostics} />}
         {screen === 'privacy' && (

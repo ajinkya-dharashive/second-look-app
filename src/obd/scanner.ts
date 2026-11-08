@@ -1,5 +1,7 @@
 import { ObdTransport, TransportError } from '../ble/transport';
 import { DtcEntry, lookupDtc } from '../dtc/dtcDatabase';
+import { EXTRA_TIMEOUT_MS, FreezeFrame, readFreezeFrame } from './freezeRead';
+import { ScanError, ScanErrorKind } from './scanError';
 import { ScanStepId } from './scanSteps';
 import { log } from '../log/logger';
 import {
@@ -7,12 +9,6 @@ import {
   parseControlModuleVoltage,
   parseCoolantTemp,
   parseDtcs,
-  parseFreezeCoolant,
-  parseFreezeDtc,
-  parseFreezeLoad,
-  parseFreezeRpm,
-  parseFreezeSpeed,
-  parseFreezeTrim,
   isAdapterError,
   parseRpm,
   parseSpeed,
@@ -22,19 +18,6 @@ export interface LiveData {
   rpm: number | null;
   coolantC: number | null;
   speedKmh: number | null;
-}
-
-/** What the car recorded at the moment a code was stored. Not every car keeps one. */
-export interface FreezeFrame {
-  /** The code that caused it. */
-  code: string;
-  rpm: number | null;
-  coolantC: number | null;
-  speedKmh: number | null;
-  loadPct: number | null;
-  /** Fuel trims in percent; positive means the engine was adding fuel. */
-  shortTrimPct: number | null;
-  longTrimPct: number | null;
 }
 
 export interface ScanResult {
@@ -51,17 +34,9 @@ export interface ScanResult {
   freeze?: FreezeFrame | null;
 }
 
-export type ScanErrorKind = 'connect' | 'init' | 'lost' | 'permission' | 'refused';
-
-export class ScanError extends Error {
-  constructor(
-    public readonly kind: ScanErrorKind,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'ScanError';
-  }
-}
+export { ScanError };
+export type { ScanErrorKind };
+export type { FreezeFrame };
 
 const INIT_COMMANDS = ['ATZ', 'ATE0', 'ATL0', 'ATSP0'];
 
@@ -84,9 +59,6 @@ async function readLive(t: ObdTransport): Promise<LiveData> {
   return { rpm, coolantC, speedKmh };
 }
 
-// Extras are optional, so a car that does not know them must not slow the scan down for long.
-const EXTRA_TIMEOUT_MS = 2500;
-
 /** Mode 07: faults seen once but not yet confirmed. Any failure just means none are shown. */
 async function readPending(t: ObdTransport, stored: string[], make?: string): Promise<DtcEntry[]> {
   try {
@@ -94,26 +66,6 @@ async function readPending(t: ObdTransport, stored: string[], make?: string): Pr
     return codes.map((c) => lookupDtc(c, make));
   } catch {
     return [];
-  }
-}
-
-/** Mode 02: the engine readings saved when the first code was stored. Null when the car has none. */
-async function readFreezeFrame(t: ObdTransport): Promise<FreezeFrame | null> {
-  try {
-    const code = parseFreezeDtc(await t.send('0202', EXTRA_TIMEOUT_MS));
-    if (!code) return null;
-    const ask = (pid: string) => t.send(`02${pid}00`, EXTRA_TIMEOUT_MS);
-    return {
-      code,
-      rpm: parseFreezeRpm(await ask('0C')),
-      coolantC: parseFreezeCoolant(await ask('05')),
-      speedKmh: parseFreezeSpeed(await ask('0D')),
-      loadPct: parseFreezeLoad(await ask('04')),
-      shortTrimPct: parseFreezeTrim(await ask('06'), '06'),
-      longTrimPct: parseFreezeTrim(await ask('07'), '07'),
-    };
-  } catch {
-    return null;
   }
 }
 

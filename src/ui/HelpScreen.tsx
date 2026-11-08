@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Linking, ScrollView, Text, View } from 'react-native';
-import { FAQ, SUPPORT_EMAIL, supportMailto } from '../info/content';
+import { FAQ, GLOSSARY, SUPPORT_EMAIL, supportMailto } from '../info/content';
 import { deviceSummary } from '../log/share';
 import { Icon } from './icons';
 import { Pressable } from './Pressable';
+import { TermLabel } from './TermLabel';
 import { fonts, makeStyles, useTheme } from './theme';
 
 interface Props {
@@ -48,6 +49,17 @@ export function HelpScreen({ appVersion, onShareReport }: Props) {
         </View>
 
         <View style={styles.card}>
+          <Text style={styles.cardTitle}>Words you may hear</Text>
+          <Text style={[styles.muted, { paddingHorizontal: 10 }]}>The app uses everyday words and shows the standard name beside them. This is what each pair means.</Text>
+          {GLOSSARY.map((t, i) => (
+            <View key={t.plain} style={[styles.term, i > 0 && styles.divider]}>
+              <TermLabel plain={t.plain} standard={t.standard} bold />
+              <Text style={styles.answer}>{t.meaning}</Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.card}>
           <Text style={styles.cardTitle}>Still stuck?</Text>
           <Text style={styles.muted}>
             {mailto
@@ -78,6 +90,7 @@ const useStyles = makeStyles((t) => {
     muted: { fontFamily: fonts.ui, fontSize: 13, lineHeight: 19, color: c.muted },
     card: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 18, padding: 6, gap: 4, ...t.shadow },
     cardTitle: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text, paddingHorizontal: 10, paddingTop: 10 },
+    term: { paddingHorizontal: 10, paddingVertical: 10, gap: 2 },
     divider: { borderTopColor: c.line, borderTopWidth: 1 },
     question: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52, paddingHorizontal: 10, paddingVertical: 10 },
     questionText: { flex: 1, fontFamily: fonts.uiBold, fontSize: 14, lineHeight: 20, color: c.text },

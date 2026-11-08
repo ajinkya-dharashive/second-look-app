@@ -1,6 +1,6 @@
 import * as Device from 'expo-device';
 import { Directory, File, Paths } from 'expo-file-system';
-import { getInfoAsync } from 'expo-file-system/legacy';
+import { createDownloadResumable, getInfoAsync } from 'expo-file-system/legacy';
 import { ModelSpec } from './models';
 
 const DISK_HEADROOM = 200 * 1024 ** 2;
@@ -52,17 +52,19 @@ export async function downloadModel(
   if (!dir.exists) dir.create();
   const f = modelFile(model);
   if (f.exists) f.delete();
-  // No onProgress callback: in expo-file-system 58.0.13 its native event fails to convert the byte
-  // count and floods the console. Poll the file size instead.
-  const timer = setInterval(() => {
-    fileSize(model)
-      .then((size) => {
-        if (size != null) onProgress(Math.min(1, size / model.sizeBytes));
-      })
-      .catch(() => {});
-  }, 500);
+  // The system writes the download to a temporary file and moves it into place only when it finishes,
+  // so the final file's size says nothing while downloading. The legacy API reports bytes written.
+  const task = createDownloadResumable(model.url, f.uri, {}, ({ totalBytesWritten, totalBytesExpectedToWrite }) => {
+    const total = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : model.sizeBytes;
+    onProgress(Math.min(1, totalBytesWritten / total));
+  });
+  const onAbort = () => void task.cancelAsync().catch(() => {});
+  signal?.addEventListener('abort', onAbort);
   try {
-    await File.downloadFileAsync(model.url, f, { signal, idempotent: true });
+    if (signal?.aborted) throw new Error('Download cancelled.');
+    const result = await task.downloadAsync();
+    if (signal?.aborted || !result) throw new Error('Download cancelled.');
+    if (result.status < 200 || result.status >= 300) throw new Error(`The download server answered ${result.status}. Try again later.`);
     if ((await fileSize(model)) !== model.sizeBytes) {
       throw new Error('Download incomplete. Check your connection and try again.');
     }
@@ -71,6 +73,6 @@ export async function downloadModel(
     if (f.exists) f.delete();
     throw e;
   } finally {
-    clearInterval(timer);
+    signal?.removeEventListener('abort', onAbort);
   }
 }

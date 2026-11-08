@@ -1,6 +1,6 @@
 import Svg, { Circle, Path } from 'react-native-svg';
 import { LightColor } from '../dashboard/dashboardLights';
-import { DASH_PATHS } from './dashboardPaths';
+import { DASH_PATHS, DASH_STROKES } from './dashboardPaths';
 import { Scheme, useTheme } from './theme';
 
 type LightColors = Record<LightColor, { fg: string; bg: string }>;
@@ -29,9 +29,14 @@ export const useLightColors = (): LightColors => lightColors(useTheme().scheme);
  */
 export function DashboardIcon({ id, size = 28, color }: { id: string; size?: number; color: string }) {
   const d = DASH_PATHS[id];
+  const line = DASH_STROKES[id];
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      {d ? <Path d={d} fill={color} /> : <Circle cx="12" cy="12" r="8" fill="none" stroke={color} strokeWidth={1.7} />}
+      {line ? (
+        <Path d={line} fill="none" stroke={color} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" />
+      ) : d ? (
+        <Path d={d} fill={color} />
+      ) : <Circle cx="12" cy="12" r="8" fill="none" stroke={color} strokeWidth={1.7} />}
     </Svg>
   );
 }

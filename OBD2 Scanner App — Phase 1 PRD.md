@@ -263,6 +263,19 @@ These build on data the app already stores, so they carry the least risk.
 - Batch 3 (built): **three AI models to choose from** (Qwen 2.5 0.5B at 469 MB, Gemma 3 1B at 769 MB, Qwen 2.5 1.5B at 1.0 GB). One is marked Recommended for the phone's memory, and one with too little memory is shown but cannot be picked. Only one model is kept on the phone; deleting it frees the choice again. Downloads still keep going when the owner leaves the page. A visible **demo scan** link on Home runs a sample scan with made-up codes, marked with a banner and never saved or counted. A **review prompt** uses the system's own dialog (no custom question before it) only after three real scans over at least three days, only after a scan without a serious problem, and not again for 120 days.
 - Not built, by decision: feedback and retry on AI answers (the model is local and not refined). For a store release, also check `SYSTEM_ALERT_WINDOW`, which comes from the development client, in the production build.
 
+### Full check and control unit scan (built, not yet tried on a real car)
+
+- **Full check** (Settings, Tools): one run over the standard OBD-II interface. It lists what the car can report, the readiness self-tests (and so whether it is ready for a PUC test), stored, pending and permanent codes, the freeze frame, about 25 sensors (including fuel trims, oxygen sensors, catalyst temperature, fuel level and control module voltage), the VIN and software ID, the battery voltage at the plug, and which control units answered. It can be shared as a text report; the report includes the VIN because a garage asks for it.
+- **Other control units (beta)** (Settings, Tools): reads the faults held by units that a standard scan does not reach (ABS, airbags, steering, body, dashboard). It checks the adapter's protocol, then asks each address from 700 to 7FF "are you there" and, for each unit that answers, "list your faults" (the UDS read-fault request). Read-only: it sends nothing that changes, clears or writes. It only works on 11-bit CAN cars; older cars that use a single-wire link are reported as not scanned. Units are listed by address because only the engine and transmission addresses are standard; faults show the raw code, the standard form where the car uses it, the status in plain words, and our description only when the code is in our list.
+- **What a real test must show:** which addresses a 2016 Honda City answers on, whether it lists faults this way, and what format its codes are in. Honda and VW-group units may use their own fault numbers that our list does not describe; a second pass would add per-make names and descriptions. A test car needs a healthy battery, since low voltage makes units misbehave and fills their fault memory with undervoltage faults.
+- The Bluetooth adapter's serial line is now chosen from the same service (not mixed across services), which fixed scans failing on the MODAXE OBDII adapter. The fix is covered by tests that use that adapter's real service order.
+
+### Plain words with the standard name beside them
+
+- On screen, the Full check, the freeze frame, the possible-problems panel and the other-car-computers scan show each plain-words name with the standard name beneath it in small grey type ("Exhaust cleaner (catalytic converter)" over "Catalyst"; "Fuel mixture correction (learned)" over "Long-term fuel trim"; "Possible problems" over "Pending DTCs"). Help has a "Words you may hear" glossary that explains each pair.
+- Shared reports use the standard names only (DTC modes, PIDs, readiness monitors, UDS), because that is what a garage expects. They have no plain-words labels.
+- Rule for new text: plain words first, standard name beside it, standard names alone in exports.
+
 ### Open questions
 
 - Not yet checked on a real car: many cars skip freeze frames or the adapter's voltage request, and some adapters are slower than the simulator.

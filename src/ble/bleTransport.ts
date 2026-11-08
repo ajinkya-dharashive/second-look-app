@@ -1,8 +1,9 @@
 import { PermissionsAndroid, Platform } from 'react-native';
-import { BleError, BleManager, Characteristic, Device, Subscription } from 'react-native-ble-plx';
+import { BleError, BleManager, Characteristic, Device, State, Subscription } from 'react-native-ble-plx';
 import { log } from '../log/logger';
 import { LineTransport } from './lineTransport';
 import { TransportError } from './transport';
+import { pickUart, ServiceInfo, shortUuid } from './uartPick';
 
 export const ADAPTERS_SUPPORTED = true;
 
@@ -21,6 +22,31 @@ export class BlePermissionError extends Error {
 
 let manager: BleManager | null = null;
 const ble = () => (manager ??= new BleManager());
+
+/**
+ * Waits until Bluetooth is ready. Right after the app starts, iOS still reports an "unknown" state for a moment,
+ * and a scan started then fails. A switched-off or refused Bluetooth fails at once with its own message.
+ */
+async function waitUntilPoweredOn(timeoutMs = 5000): Promise<void> {
+  const m = ble();
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      sub.remove();
+      reject(new Error('Bluetooth did not become ready'));
+    }, timeoutMs);
+    const sub = m.onStateChange((state) => {
+      if (state === State.PoweredOn) {
+        clearTimeout(timer);
+        sub.remove();
+        resolve();
+      } else if (state === State.PoweredOff || state === State.Unauthorized || state === State.Unsupported) {
+        clearTimeout(timer);
+        sub.remove();
+        reject(new Error(`Bluetooth is ${state === State.PoweredOff ? 'turned off' : state === State.Unauthorized ? 'not allowed for this app' : 'not supported on this device'}`));
+      }
+    }, true);
+  });
+}
 
 /** Android 12+ needs BLUETOOTH_SCAN/CONNECT; older versions need location for BLE scans. */
 const androidPermissions = () =>
@@ -69,6 +95,7 @@ export function scanForAdapters(
   log('ble', 'scan for adapters started');
 
   ensurePermissions()
+    .then(() => waitUntilPoweredOn())
     .then(() => {
       if (stopped) return;
       timer = setTimeout(stop, timeoutMs);
@@ -102,14 +129,6 @@ export function scanForAdapters(
 /** Name hints used to pre-select likely ELM327 adapters in the picker. */
 export const looksLikeObd = (name: string) => /obd|elm|v-?link|vgate|modaxe|konnwei|veepeak|carista|viecar/i.test(name);
 
-// ELM327 BLE clones use a UART-style service. Preferred (service, characteristic) hints;
-// anything else falls back to the first writable + notifiable characteristics found.
-const SKIP_SERVICES = ['1800', '1801', '180a'];
-
-function short(uuid: string): string {
-  const u = uuid.toLowerCase();
-  return u.startsWith('0000') && u.endsWith('-0000-1000-8000-00805f9b34fb') ? u.slice(4, 8) : u;
-}
 
 const b64encode = (s: string) => btoa(s);
 const b64decode = (s: string) => atob(s);
@@ -131,6 +150,12 @@ export class BleTransport extends LineTransport {
     } catch (e) {
       log('ble', `permission denied: ${(e as Error).message}`);
       throw e;
+    }
+    try {
+      await waitUntilPoweredOn();
+    } catch (e) {
+      log('ble', (e as Error).message);
+      throw new TransportError((e as Error).message);
     }
     const m = ble();
     let device: Device;
@@ -156,8 +181,8 @@ export class BleTransport extends LineTransport {
     this.writeChar = write;
     log(
       'ble',
-      `using write ${short(write.serviceUUID)}/${short(write.uuid)} (${write.isWritableWithoutResponse ? 'no response' : 'with response'}), ` +
-        `notify ${short(notify.serviceUUID)}/${short(notify.uuid)}`,
+      `using write ${shortUuid(write.serviceUUID)}/${shortUuid(write.uuid)} (${write.isWritableWithoutResponse ? 'no response' : 'with response'}), ` +
+        `notify ${shortUuid(notify.serviceUUID)}/${shortUuid(notify.uuid)}`,
     );
 
     this.monitor = notify.monitor((err: BleError | null, c: Characteristic | null) => {
@@ -175,13 +200,11 @@ export class BleTransport extends LineTransport {
 
   private async pickCharacteristics(device: Device): Promise<{ write: Characteristic; notify: Characteristic }> {
     const services = await device.services();
-    let write: Characteristic | null = null;
-    let notify: Characteristic | null = null;
+    const all: { info: ServiceInfo; chars: Characteristic[] }[] = [];
 
     for (const s of services) {
-      if (SKIP_SERVICES.includes(short(s.uuid))) continue;
       const chars = await s.characteristics();
-      // The adapter's real UUIDs, in case auto-detection picks wrong and they have to be set by hand.
+      // Every service is listed, in case the choice below picks wrong and the adapter's real UUIDs are needed.
       for (const c of chars) {
         const props = [
           c.isReadable && 'read',
@@ -190,18 +213,29 @@ export class BleTransport extends LineTransport {
           c.isNotifiable && 'notify',
           c.isIndicatable && 'indicate',
         ].filter(Boolean);
-        log('ble', `service ${short(s.uuid)} char ${short(c.uuid)} [${props.join(',')}]`);
+        log('ble', `service ${shortUuid(s.uuid)} char ${shortUuid(c.uuid)} [${props.join(',')}]`);
       }
-
-      // Best case: one characteristic does both (FFF1 / FFE1 style).
-      const both = chars.find((c) => (c.isWritableWithResponse || c.isWritableWithoutResponse) && (c.isNotifiable || c.isIndicatable));
-      if (both) return { write: both, notify: both };
-
-      write ??= chars.find((c) => c.isWritableWithResponse || c.isWritableWithoutResponse) ?? null;
-      notify ??= chars.find((c) => c.isNotifiable || c.isIndicatable) ?? null;
-      if (write && notify) return { write, notify };
+      all.push({
+        info: {
+          uuid: s.uuid,
+          chars: chars.map((c) => ({
+            uuid: c.uuid,
+            write: c.isWritableWithResponse || c.isWritableWithoutResponse,
+            notify: c.isNotifiable || c.isIndicatable,
+          })),
+        },
+        chars,
+      });
     }
-    throw new TransportError('no UART-style characteristics found on this device');
+
+    const pick = pickUart(all.map((a) => a.info));
+    if (!pick) {
+      throw new TransportError(`no serial line found on this device (services: ${all.map((a) => shortUuid(a.info.uuid)).join(', ') || 'none'})`);
+    }
+    const service = all.find((a) => a.info.uuid === pick.serviceUuid)!;
+    const write = service.chars.find((c) => c.uuid === pick.writeUuid)!;
+    const notify = service.chars.find((c) => c.uuid === pick.notifyUuid)!;
+    return { write, notify };
   }
 
   protected async writeRaw(text: string): Promise<void> {

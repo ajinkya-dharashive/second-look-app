@@ -74,7 +74,7 @@ function decodeDtc(pair: string): string {
   return `${type}${digit2}${rest}`;
 }
 
-function dataBytes(raw: string, modePid: string): number[] | null {
+export function dataBytes(raw: string, modePid: string): number[] | null {
   const hex = raw.toUpperCase().replace(/[^0-9A-F]/g, '');
   const i = hex.indexOf(modePid);
   if (i < 0) return null;

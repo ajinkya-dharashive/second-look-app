@@ -13,12 +13,12 @@ export const FAQ: readonly Faq[] = [
   {
     question: 'What do I need to scan my car?',
     answer:
-      'A small OBD2 adapter, plugged into the car\'s diagnostic port. It is usually under the dashboard on the driver\'s side, near your knees. Turn the ignition on, then tap Start vehicle scan on Home. Second Look works with Bluetooth LE and Wi-Fi adapters.',
+      'A small OBD2 adapter, plugged into the car\'s diagnostic port. It is usually under the dashboard on the driver\'s side, near your knees. Turn the ignition on, then tap Start vehicle scan on Home. Second Look works with Wi-Fi scanners and with Bluetooth scanners of the newer kind, often labelled BLE or Bluetooth 4.0 on the box.',
   },
   {
     question: 'My adapter is not in the list, or the scan fails',
     answer:
-      'Check that the adapter is plugged in and its light is on, and that the ignition is on. Unplug it, plug it back in and try again. Some cheap adapters use older "Bluetooth Classic", which Second Look cannot connect to; choose a Bluetooth LE or Wi-Fi adapter instead.',
+      'Check that the adapter is plugged in and its light is on, and that the ignition is on. Unplug it, plug it back in and try again. Some cheap scanners use an older kind of Bluetooth that Second Look cannot connect to. Choose one labelled BLE or Bluetooth 4.0, or a Wi-Fi one.',
   },
   {
     question: 'How do I use a Wi-Fi adapter?',
@@ -33,7 +33,7 @@ export const FAQ: readonly Faq[] = [
   {
     question: 'Is it safe to clear the codes?',
     answer:
-      'Clearing turns the check-engine light off and erases the saved snapshot the car took when the problem happened. If the problem is still there, the light comes back. It also resets the car\'s emissions readiness, so you may not pass a PUC test straight away. Only clear codes after the problem is fixed.',
+      'Clearing turns the check-engine light off and erases the saved snapshot the car took when the problem happened. If the problem is still there, the light comes back. It also restarts the car\'s own health tests, so you may not pass a PUC test straight away. Only clear codes after the problem is fixed.',
   },
   {
     question: 'What are "possible problems building up"?',
@@ -65,6 +65,32 @@ export const FAQ: readonly Faq[] = [
     answer:
       'Open Settings, then Backup and restore, and save a backup file. Move it to the new phone and restore it there. Your vehicles, scans, service log, documents and photos come with it. The AI model does not; download it again.',
   },
+];
+
+export interface Term {
+  /** The plain words the app uses. */
+  plain: string;
+  /** The standard name a mechanic or a scan tool uses. */
+  standard: string;
+  /** What it is, in one sentence. */
+  meaning: string;
+}
+
+/** The app says things in plain words and shows the standard name beside them. This explains each pair. */
+export const GLOSSARY: readonly Term[] = [
+  { plain: 'Check-engine light', standard: 'MIL (malfunction indicator lamp)', meaning: 'The engine-shaped warning light on your dashboard.' },
+  { plain: 'Problem the car has saved', standard: 'Stored DTC (diagnostic trouble code)', meaning: 'A short code, such as P0171, that the car keeps when it confirms a problem.' },
+  { plain: 'Possible problem', standard: 'Pending DTC', meaning: 'The car noticed something once but has not confirmed it yet.' },
+  { plain: 'Problem that stays until fixed', standard: 'Permanent DTC', meaning: 'It stays on the car\'s list until the car checks and sees the repair worked. Erasing codes does not remove it.' },
+  { plain: 'What the car recorded at that moment', standard: 'Freeze frame', meaning: 'The engine readings the car saved when it stored a problem.' },
+  { plain: 'The car\'s own health tests', standard: 'Readiness monitors', meaning: 'Checks the car runs by itself while you drive. They need to be finished before a PUC test.' },
+  { plain: 'Fuel mixture correction', standard: 'Fuel trim (short term and long term)', meaning: 'How much the engine adds or cuts fuel to keep the mix right. A big number can point to a leak or a dirty sensor.' },
+  { plain: 'Exhaust cleaner', standard: 'Catalytic converter (catalyst)', meaning: 'The part that cleans the exhaust gases.' },
+  { plain: 'Exhaust sensor', standard: 'Oxygen (O2) sensor', meaning: 'Measures what is left in the exhaust so the engine can set the fuel mix.' },
+  { plain: 'Car computer', standard: 'Control unit (ECU)', meaning: 'A small computer that runs one part of the car, such as the engine, brakes or airbags.' },
+  { plain: 'Sensor readings', standard: 'Live data (PIDs)', meaning: 'Numbers the car reports right now, such as engine temperature and speed.' },
+  { plain: 'Chassis number', standard: 'VIN (vehicle identification number)', meaning: 'The 17-character number that identifies your car.' },
+  { plain: 'Car software number', standard: 'Calibration ID', meaning: 'Identifies the version of the engine computer\'s software.' },
 ];
 
 export interface InfoSection {

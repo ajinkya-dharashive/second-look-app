@@ -1,4 +1,4 @@
-import { FAQ, LICENCES, PRIVACY, supportMailto } from './content';
+import { FAQ, GLOSSARY, LICENCES, PRIVACY, supportMailto } from './content';
 
 test('every question, answer and privacy line has words', () => {
   for (const f of FAQ) {
@@ -28,4 +28,14 @@ describe('supportMailto', () => {
     expect(decodeURIComponent(url)).toContain('Second Look 1.0.0');
     expect(decodeURIComponent(url)).toContain('android 15 · OnePlus IV2201');
   });
+});
+
+test('every glossary entry gives the plain words, the standard name and what it means', () => {
+  for (const t of GLOSSARY) {
+    expect(t.plain.trim()).not.toBe('');
+    expect(t.standard.trim()).not.toBe('');
+    expect(t.meaning.trim().length).toBeGreaterThan(15);
+    expect(t.plain).not.toBe(t.standard);
+  }
+  expect(new Set(GLOSSARY.map((t) => t.plain)).size).toBe(GLOSSARY.length);
 });
