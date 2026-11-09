@@ -15,11 +15,15 @@ interface Props {
   /** Runs the check and reports each step as it starts. `leave` fires when the owner leaves the screen. */
   onRun: (onStep: (s: FullStepId) => void, leave: AbortSignal) => Promise<FullCheckOutcome>;
   onShare: (r: FullCheckResult) => void;
+  /** Clears the car's codes after a question. Resolves 'cleared' when it worked, so the check can run again. */
+  onClear: (selected: string[], total: number) => Promise<'cleared' | 'cancelled' | { error: string }>;
   onGoHome: () => void;
+  /** Start a check as soon as the screen opens, such as right after codes were cleared. */
+  autoRun?: boolean;
 }
 
 /** Everything the standard OBD-II interface can read, in one run, with what it means in plain words. */
-export function FullCheckScreen({ ready, onRun, onShare, onGoHome }: Props) {
+export function FullCheckScreen({ ready, onRun, onShare, onClear, onGoHome, autoRun = false }: Props) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [step, setStep] = useState<FullStepId | null>(null);
@@ -35,6 +39,23 @@ export function FullCheckScreen({ ready, onRun, onShare, onGoHome }: Props) {
     leave.current = controller;
     return () => controller.abort();
   }, []);
+
+  async function clearThenRun(selected: string[], total: number) {
+    const outcome = await onClear(selected, total);
+    if (leave.current.signal.aborted) return;
+    if (outcome === 'cleared') await run();
+    else if (outcome !== 'cancelled') setNote(outcome.error);
+  }
+
+  // Opened right after a clear from History: look again straight away, so the owner sees what is left.
+  const started = useRef(false);
+  useEffect(() => {
+    if (autoRun && ready && !started.current) {
+      started.current = true;
+      void run();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRun, ready]);
 
   async function run() {
     setRunning(true);
@@ -55,7 +76,7 @@ export function FullCheckScreen({ ready, onRun, onShare, onGoHome }: Props) {
       <View style={styles.page}>
         <Text style={styles.h1}>Full check</Text>
         <Text style={styles.muted}>
-          Asks your car for everything it will tell a scanner: its own health tests, every problem it has noted, what its sensors read right now, and who made it. It only looks. Nothing is changed or erased.
+          Asks your car for everything it will tell a scanner: its own health tests, every problem it has noted, what its sensors read right now, and who made it. It only looks. Nothing is changed or erased unless you choose to clear codes afterwards.
         </Text>
 
         {!ready && (
@@ -81,7 +102,7 @@ export function FullCheckScreen({ ready, onRun, onShare, onGoHome }: Props) {
         </View>
         {note && <Text style={styles.warn}>{note}</Text>}
 
-        {result && <FullCheckResultView key={result.timestamp} result={result} onShare={onShare} />}
+        {result && <FullCheckResultView key={result.timestamp} result={result} onShare={onShare} onClear={running ? undefined : clearThenRun} />}
         {result && <SharePdfButton vinChoice build={(vin) => buildHtmlReport(result, { vehicle: null, now: new Date(result.timestamp) }, { includeVin: vin })} />}
       </View>
     </ScrollView>

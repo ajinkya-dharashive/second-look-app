@@ -5,15 +5,15 @@ import { MODULES_NOTE, moduleName, moduleStandardName, moduleSummary } from '../
 import type { ModulesResult } from '../obd/modulesScan';
 import { describeStatus, describeStatusStandard, isActiveFault } from '../obd/udsDtc';
 import { Collapsible, ExpandAll } from './Collapsible';
+import { DtcRow } from './DtcRow';
 import { Pressable } from './Pressable';
-import { fonts, makeStyles, useTheme } from './theme';
+import { fonts, makeStyles } from './theme';
 
 const faultCount = (m: ModulesResult['modules'][number]) => (m.read.kind === 'faults' ? m.read.dtcs.length : 0);
 
 /** One finished scan of the car's other computers: Share at the top, then one section per computer. */
 export function ModulesResultView({ result, onShare, lookup }: { result: ModulesResult; onShare: (r: ModulesResult) => void; lookup: (code: string) => DtcEntry }) {
   const styles = useStyles();
-  const { urgency } = useTheme();
   // Computers that hold faults start open; the rest start closed.
   const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(result.modules.map((m) => [m.requestId, faultCount(m) > 0])));
   const allOpen = result.modules.length > 0 && result.modules.every((m) => open[m.requestId]);
@@ -61,17 +61,17 @@ export function ModulesResultView({ result, onShare, lookup }: { result: Modules
                 const entry = lookup(d.sae);
                 const active = isActiveFault(d.status);
                 return (
-                  <View key={d.raw + d.status} style={styles.fault}>
-                    <View style={styles.faultHead}>
-                      <Text style={styles.code}>{d.raw}</Text>
-                      <Text style={[styles.pill, { color: active ? urgency.Critical.fg : urgency.Informational.fg }]}>{active ? 'HAPPENING NOW' : 'SAVED'}</Text>
-                    </View>
-                    <Text style={styles.body}>
-                      {entry.source === 'unknown' ? `Code ${d.sae}. We do not have a description for it. Look up ${d.raw} for your car’s make.` : `${d.sae}: ${entry.short_description}`}
-                    </Text>
+                  <DtcRow
+                    key={d.raw + d.status}
+                    entry={entry}
+                    note={active ? 'Happening now' : 'Saved by this computer'}
+                    explanation={entry.source === 'unknown' ? `Code ${d.sae}. We do not have a description for it. Look up ${d.raw} for your car’s make.` : undefined}
+                  >
+                    <Text style={[styles.detailHead, { marginTop: 10 }]}>What this computer noted</Text>
                     <Text style={styles.muted}>{describeStatus(d.status).join(', ') || 'no extra notes'}</Text>
                     {describeStatusStandard(d.status).length > 0 && <Text style={styles.technical}>{describeStatusStandard(d.status).join(', ')}</Text>}
-                  </View>
+                    <Text style={styles.technical}>Raw code {d.raw}</Text>
+                  </DtcRow>
                 );
               })}
           </Collapsible>
@@ -98,6 +98,7 @@ const useStyles = makeStyles((t) => {
     faultHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     code: { fontFamily: fonts.mono, fontSize: 14, letterSpacing: 1, color: c.text },
     pill: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 0.8 },
+    detailHead: { fontFamily: fonts.uiBold, fontSize: 12, color: c.text },
     technical: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 16, color: c.muted },
     foot: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 17, color: c.muted, textAlign: 'center' },
   } as const;

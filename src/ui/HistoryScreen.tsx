@@ -4,10 +4,13 @@ import { Pressable } from './Pressable';
 import { codeNote, codeTimeline } from '../obd/codeHistory';
 import { bySeverity } from '../obd/health';
 import { ScanResult } from '../obd/scanner';
-import type { SavedCheck } from '../storage/checkStore';
+import { checkKey, type SavedCheck } from '../storage/checkStore';
 import { scansFor } from '../storage/scanStore';
 import { Vehicle, vehicleLabel } from '../storage/vehicleStore';
+import { Checkbox } from './Checkbox';
 import { Icon } from './icons';
+import { SelectionBar } from './SelectionBar';
+import { allSelected, pruneSelection, toggle, toggleAll, type Selection } from './selection';
 import { fonts, makeStyles, useTheme } from './theme';
 
 interface Props {
@@ -17,6 +20,8 @@ interface Props {
   vehicles: Vehicle[];
   onOpen: (scan: ScanResult) => void;
   onOpenCheck: (check: SavedCheck) => void;
+  /** Removes the chosen entries after a question. Scans are named by time, saved checks by `checkKey`. */
+  onDeleteMany: (chosen: { scans: number[]; checks: string[] }) => void;
   onGoHome: () => void;
 }
 
@@ -28,12 +33,17 @@ const KINDS: { id: Kind; label: string }[] = [
   { id: 'modules', label: 'Other computers' },
 ];
 
-export function HistoryScreen({ history, checks, vehicles, onOpen, onOpenCheck, onGoHome }: Props) {
+const scanId = (timestamp: number) => `scan${timestamp}`;
+
+export function HistoryScreen({ history, checks, vehicles, onOpen, onOpenCheck, onDeleteMany, onGoHome }: Props) {
   const styles = useStyles();
   const { urgency } = useTheme();
   // null shows every scan; otherwise only the chosen vehicle's.
   const [filterId, setFilterId] = useState<string | null>(null);
   const [kind, setKind] = useState<Kind>('all');
+  // Picking entries to delete. Off until "Select" is tapped.
+  const [choosing, setChoosing] = useState(false);
+  const [picked, setPicked] = useState<Selection>(new Set<string>());
   const filter = vehicles.find((v) => v.id === filterId) ?? null;
   const shown = filter ? scansFor(history, { id: filter.id, label: vehicleLabel(filter) }) : history;
   // Codes are tracked per car, so only show them when the list is one car's scans.
@@ -43,6 +53,9 @@ export function HistoryScreen({ history, checks, vehicles, onOpen, onOpenCheck, 
     ...(kind === 'all' || kind === 'scan' ? shown.map((scan) => ({ at: scan.timestamp, scan, check: null as SavedCheck | null })) : []),
     ...shownChecks.filter((c) => kind === 'all' || kind === c.kind).map((check) => ({ at: check.timestamp, scan: null as ScanResult | null, check })),
   ].sort((a, b) => b.at - a.at);
+  const ids = items.map((it) => (it.scan ? scanId(it.scan.timestamp) : checkKey(it.check!)));
+  // What is ticked can only be what is shown, so changing a filter never deletes something out of sight.
+  const chosen = pruneSelection(ids, picked);
 
   if (history.length === 0 && checks.length === 0) {
     return (
@@ -63,10 +76,44 @@ export function HistoryScreen({ history, checks, vehicles, onOpen, onOpenCheck, 
     <ScrollView contentContainerStyle={styles.scroll}>
       <View style={styles.page}>
         <Text style={styles.overline}>SCAN HISTORY</Text>
-        <Text style={styles.h1}>History</Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.h1}>History</Text>
+          {items.length > 0 && !choosing && (
+            <Pressable
+              hitSlop={6}
+              onPress={() => {
+                setPicked(new Set<string>());
+                setChoosing(true);
+              }}
+              accessibilityRole="button"
+              style={styles.selectBtn}
+            >
+              <Text style={styles.selectText}>Select</Text>
+            </Pressable>
+          )}
+        </View>
         <Text style={styles.muted}>
           {items.length} {items.length === 1 ? 'entry' : 'entries'} · tap one for details
         </Text>
+
+        {choosing && (
+          <SelectionBar
+            count={chosen.size}
+            total={ids.length}
+            allSelected={allSelected(ids, chosen)}
+            onToggleAll={() => setPicked(toggleAll(ids, chosen))}
+            onCancel={() => setChoosing(false)}
+            actionLabel="Delete"
+            danger
+            onAction={() => {
+              const scans = items.filter((it) => it.scan && chosen.has(scanId(it.scan.timestamp))).map((it) => it.scan!.timestamp);
+              const checkKeys = items.filter((it) => it.check && chosen.has(checkKey(it.check))).map((it) => checkKey(it.check!));
+              onDeleteMany({ scans, checks: checkKeys });
+              setChoosing(false);
+              setPicked(new Set<string>());
+            }}
+          />
+        )}
 
         {checks.length > 0 && (
           <View style={styles.chips}>
@@ -115,9 +162,23 @@ export function HistoryScreen({ history, checks, vehicles, onOpen, onOpenCheck, 
           {items.length === 0 && <Text style={styles.muted}>Nothing here yet.</Text>}
           {items.map((it) =>
             it.scan ? (
-              <Row key={`s${it.at}`} scan={it.scan} onPress={() => onOpen(it.scan!)} />
+              <Row
+                key={`s${it.at}`}
+                scan={it.scan}
+                onPress={() => (choosing ? setPicked(toggle(chosen, scanId(it.scan!.timestamp))) : onOpen(it.scan!))}
+                selectable={choosing}
+                selected={chosen.has(scanId(it.scan.timestamp))}
+              />
             ) : (
-              it.check && <CheckRow key={`${it.check.kind}${it.at}`} check={it.check} onPress={() => onOpenCheck(it.check!)} />
+              it.check && (
+                <CheckRow
+                  key={`${it.check.kind}${it.at}`}
+                  check={it.check}
+                  onPress={() => (choosing ? setPicked(toggle(chosen, checkKey(it.check!))) : onOpenCheck(it.check!))}
+                  selectable={choosing}
+                  selected={chosen.has(checkKey(it.check))}
+                />
+              )
             ),
           )}
         </View>
@@ -126,7 +187,7 @@ export function HistoryScreen({ history, checks, vehicles, onOpen, onOpenCheck, 
   );
 }
 
-function CheckRow({ check, onPress }: { check: SavedCheck; onPress: () => void }) {
+function CheckRow({ check, onPress, selectable, selected }: { check: SavedCheck; onPress: () => void; selectable: boolean; selected: boolean }) {
   const styles = useStyles();
   const { colors, urgency } = useTheme();
   const d = new Date(check.timestamp);
@@ -146,7 +207,7 @@ function CheckRow({ check, onPress }: { check: SavedCheck; onPress: () => void }
   }
   const u = bad ? urgency.Moderate : urgency.Low;
   return (
-    <Pressable style={styles.row} onPress={onPress} accessibilityRole="button">
+    <Pressable style={styles.row} onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: selectable ? selected : undefined }}>
       <View style={[styles.bubble, { backgroundColor: u.bg }]}>
         <Icon name={bad ? 'warning' : 'check'} size={20} color={u.accent} />
       </View>
@@ -165,12 +226,12 @@ function CheckRow({ check, onPress }: { check: SavedCheck; onPress: () => void }
       <View style={[styles.pill, { backgroundColor: u.bg }]}>
         <Text style={[styles.pillText, { color: u.fg }]}>{pill}</Text>
       </View>
-      <Icon name="chevron" size={16} color={colors.muted} />
+      {selectable ? <Checkbox checked={selected} onToggle={onPress} label={selected ? 'Deselect' : 'Select'} /> : <Icon name="chevron" size={16} color={colors.muted} />}
     </Pressable>
   );
 }
 
-function Row({ scan, onPress }: { scan: ScanResult; onPress: () => void }) {
+function Row({ scan, onPress, selectable, selected }: { scan: ScanResult; onPress: () => void; selectable: boolean; selected: boolean }) {
   const styles = useStyles();
   const { colors, urgency } = useTheme();
   const n = scan.codes.length;
@@ -179,7 +240,7 @@ function Row({ scan, onPress }: { scan: ScanResult; onPress: () => void }) {
   const d = new Date(scan.timestamp);
 
   return (
-    <Pressable style={styles.row} onPress={onPress} accessibilityRole="button">
+    <Pressable style={styles.row} onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: selectable ? selected : undefined }}>
       <View style={[styles.bubble, { backgroundColor: u.bg }]}>
         <Icon name={n === 0 ? 'check' : 'warning'} size={20} color={u.accent} />
       </View>
@@ -198,7 +259,7 @@ function Row({ scan, onPress }: { scan: ScanResult; onPress: () => void }) {
       <View style={[styles.pill, { backgroundColor: u.bg }]}>
         <Text style={[styles.pillText, { color: u.fg }]}>{worst ? worst.toUpperCase() : 'CLEAR'}</Text>
       </View>
-      <Icon name="chevron" size={16} color={colors.muted} />
+      {selectable ? <Checkbox checked={selected} onToggle={onPress} label={selected ? 'Deselect' : 'Select'} /> : <Icon name="chevron" size={16} color={colors.muted} />}
     </Pressable>
   );
 }
@@ -210,6 +271,9 @@ const useStyles = makeStyles((t) => {
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 10 },
     overline: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text },
+    titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+    selectBtn: { minHeight: 44, minWidth: 44, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
+    selectText: { fontFamily: fonts.uiBold, fontSize: 14, color: c.text },
     h2: { fontFamily: fonts.uiBold, fontSize: 24, letterSpacing: -0.8, color: c.text },
     muted: { fontFamily: fonts.ui, fontSize: 14, color: c.muted },
 

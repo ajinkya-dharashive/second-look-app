@@ -42,14 +42,15 @@ import {
   setActive,
   upsertVehicle,
 } from './src/storage/garage';
-import { claimUnassigned, latestScan, loadHistory, saveHistory, scansUpTo, withScan } from './src/storage/scanStore';
+import { claimUnassigned, latestScan, loadHistory, removeScans, saveHistory, scansUpTo, withScan } from './src/storage/scanStore';
 import { newVehicle, Vehicle, vehicleIdLine, vehicleLabel } from './src/storage/vehicleStore';
 import { BottomNav, Tab } from './src/ui/BottomNav';
 import { Header } from './src/ui/Header';
 import { Toast } from './src/ui/Toast';
 import { HistoryScreen } from './src/ui/HistoryScreen';
 import { CheckDetailScreen } from './src/ui/CheckDetailScreen';
-import { loadChecks, SavedCheck, saveChecks, withCheck, worthSaving } from './src/storage/checkStore';
+import { checkKey, loadChecks, removeChecks, SavedCheck, saveChecks, withCheck, worthSaving } from './src/storage/checkStore';
+import { clearConfirmText, deleteConfirmText, deleteConfirmTitle } from './src/obd/clearText';
 import { ResultsScreen } from './src/ui/ResultsScreen';
 import { ScanScreen } from './src/ui/ScanScreen';
 import { useEdgeSwipeBack } from './src/ui/useEdgeSwipeBack';
@@ -126,6 +127,25 @@ function confirm(title: string, message: string, confirmLabel: string, onConfirm
   }
 }
 
+/** The same question as `confirm`, as a promise: true when the owner chose the button, false on Cancel. */
+function ask(title: string, message: string, confirmLabel: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (Platform.OS === 'web') {
+      resolve(window.confirm(`${title} ${message}`));
+      return;
+    }
+    Alert.alert(
+      title,
+      message,
+      [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+        { text: confirmLabel, style: 'destructive', onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
@@ -172,6 +192,8 @@ function AppContent() {
   const [checks, setChecks] = useState<SavedCheck[]>([]);
   const checksRef = useRef<SavedCheck[]>([]);
   const [openCheck, setOpenCheck] = useState<SavedCheck | null>(null);
+  // Set after clearing codes from a saved Full check, so the Full check screen looks again as soon as it opens.
+  const [autoRunFull, setAutoRunFull] = useState(false);
   const [detail, setDetail] = useState<ScanResult | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   // Which tab a detail/library page was opened from; Back returns there.
@@ -247,9 +269,20 @@ function AppContent() {
     AsyncStorage.setItem(WIFI_KEY, text).catch(() => {});
   }
 
+  useEffect(() => {
+    if (screen !== 'fullCheck') setAutoRunFull(false);
+  }, [screen]);
+
+  // The simulated car that just had its codes cleared, handed to the very next request so the re-check shows it cleared.
+  const clearedSim = useRef<{ t: SimulatedTransport; scenario: string } | null>(null);
   const makeTransport = (): ObdTransport => {
     if (mode === 'bluetooth' && selectedAdapter) return new BleTransport(selectedAdapter);
     if (mode === 'wifi' && wifi) return new WifiTransport(wifi.host, wifi.port);
+    if (clearedSim.current?.scenario === scenario) {
+      const t = clearedSim.current.t;
+      clearedSim.current = null;
+      return t;
+    }
     return new SimulatedTransport(scenario);
   };
 
@@ -571,23 +604,73 @@ function AppContent() {
     }
   }
 
-  async function clear() {
-    const go = async () => {
-      try {
-        // Same transport for the rescan, so the simulated car stays cleared.
-        const t = makeTransport();
-        await withAdapter(() => clearCodes(t));
-        await start(t);
-      } catch {
-        openDetail(null, ERROR_TEXT.lost, 'scan');
-      }
-    };
-    confirm(
-      'Clear codes?',
-      'This turns the check-engine light off and erases the snapshot the car saved. If the problem is still there, the light comes back. It also restarts the car\u2019s own health tests, so a PUC test may not pass until you have driven for a while. Only clear codes once the problem is fixed.',
-      'Clear codes',
-      go,
-    );
+  /** Clears the car's codes after a question. The car clears all of them at once, whatever was ticked. */
+  async function clearCarCodes(selected: string[], total: number): Promise<'cleared' | 'cancelled' | { error: string }> {
+    if (!(await ask('Clear codes?', clearConfirmText(selected, total), 'Clear codes'))) return 'cancelled';
+    try {
+      const t = makeTransport();
+      await withAdapter(() => clearCodes(t));
+      if (t instanceof SimulatedTransport) clearedSim.current = { t, scenario };
+      return 'cleared';
+    } catch (e) {
+      return { error: e instanceof ScanError ? ERROR_TEXT[e.kind] : ERROR_TEXT.lost };
+    }
+  }
+
+  async function clear(selected: string[]) {
+    const total = detail?.codes.length ?? selected.length;
+    if (!(await ask('Clear codes?', clearConfirmText(selected, total), 'Clear codes'))) return;
+    try {
+      // Same transport for the rescan, so the simulated car stays cleared.
+      const t = makeTransport();
+      await withAdapter(() => clearCodes(t));
+      await start(t);
+    } catch (e) {
+      openDetail(null, e instanceof ScanError ? ERROR_TEXT[e.kind] : ERROR_TEXT.lost, 'scan');
+    }
+  }
+
+  /** The newest saved Full check for the active vehicle: the only one that may clear the car's codes. */
+  const latestFull = checks.find((c) => c.kind === 'full' && (!active || (c.vehicleId ? c.vehicleId === active.id : (c.vehicle ?? null) === vehicleLabel(active)))) ?? null;
+
+  function deleteScans(timestamps: number[]) {
+    const next = removeScans(historyRef.current, timestamps);
+    historyRef.current = next;
+    setHistory(next);
+    saveHistory(next).catch(() => {});
+  }
+
+  function deleteChecks(keys: string[]) {
+    const next = removeChecks(checksRef.current, keys);
+    checksRef.current = next;
+    setChecks(next);
+    saveChecks(next).catch(() => {});
+  }
+
+  /** Removes the chosen History entries after a question. */
+  async function deleteEntries(chosen: { scans: number[]; checks: string[] }) {
+    const n = chosen.scans.length + chosen.checks.length;
+    if (n === 0) return;
+    if (!(await ask(deleteConfirmTitle(n), deleteConfirmText(n), 'Delete'))) return;
+    deleteScans(chosen.scans);
+    deleteChecks(chosen.checks);
+    showToast(n === 1 ? 'Deleted' : `${n} entries deleted`);
+  }
+
+  async function deleteOpenScan(scan: ScanResult) {
+    if (!(await ask(deleteConfirmTitle(1, 'scan'), deleteConfirmText(1), 'Delete'))) return;
+    deleteScans([scan.timestamp]);
+    setDetail(null);
+    setScreen('history');
+    showToast('Deleted');
+  }
+
+  async function deleteOpenCheck(check: SavedCheck) {
+    if (!(await ask(deleteConfirmTitle(1, check.kind === 'full' ? 'check' : 'scan'), deleteConfirmText(1), 'Delete'))) return;
+    deleteChecks([checkKey(check)]);
+    setOpenCheck(null);
+    setScreen('history');
+    showToast('Deleted');
   }
 
   // iPhone: swipe in from the left edge to go back (Home has nothing to go back to).
@@ -675,6 +758,7 @@ function AppContent() {
               setOpenCheck(c);
               openPage('checkDetail', 'settings');
             }}
+            onDeleteMany={deleteEntries}
             onGoHome={() => setScreen('scan')}
           />
         )}
@@ -686,6 +770,7 @@ function AppContent() {
             demo={detailDemo}
             tracks={detail && !detailDemo ? codeTimeline(scansUpTo(history, detail)) : undefined}
             onClear={detail && detail === latest ? clear : undefined}
+            onDelete={detail && !detailDemo ? () => deleteOpenScan(detail) : undefined}
             onShareReport={shareDiagnostics}
             onAskAi={detail && !detailDemo ? () => openAssistant(contextFromScan(detail), scanChatId(detail.timestamp), 'detail') : undefined}
           />
@@ -720,7 +805,7 @@ function AppContent() {
             onOpenPrivacy={() => openPage('privacy', 'settings')}
             onOpenAbout={() => openPage('about', 'settings')}
             onEnableReminders={enableReminders}
-            historyCount={history.length}
+            historyCount={history.length + checks.length}
             onShareReport={shareDiagnostics}
           />
         )}
@@ -743,8 +828,27 @@ function AppContent() {
           />
         )}
         {screen === 'battery' && <BatteryScreen ready={adapterReady} onRead={readVoltage} onGoHome={() => setScreen('scan')} />}
-        {screen === 'checkDetail' && openCheck && <CheckDetailScreen check={openCheck} lookup={lookupDtc} onShareFull={shareFullCheck} onShareModules={shareModules} />}
-        {screen === 'fullCheck' && <FullCheckScreen ready={adapterReady} onRun={runFullCheckNow} onShare={shareFullCheck} onGoHome={() => setScreen('scan')} />}
+        {screen === 'checkDetail' && openCheck && (
+          <CheckDetailScreen
+            check={openCheck}
+            lookup={lookupDtc}
+            onShareFull={shareFullCheck}
+            onShareModules={shareModules}
+            onDelete={deleteOpenCheck}
+            onClear={
+              openCheck.kind === 'full' && latestFull && checkKey(latestFull) === checkKey(openCheck)
+                ? async (selected, total) => {
+                    const outcome = await clearCarCodes(selected, total);
+                    if (outcome === 'cleared') {
+                      setAutoRunFull(true);
+                      openPage('fullCheck', 'settings');
+                    } else if (outcome !== 'cancelled') showToast(outcome.error);
+                  }
+                : undefined
+            }
+          />
+        )}
+        {screen === 'fullCheck' && <FullCheckScreen ready={adapterReady} onRun={runFullCheckNow} onShare={shareFullCheck} onClear={clearCarCodes} autoRun={autoRunFull} onGoHome={() => setScreen('scan')} />}
         {screen === 'modules' && <ModulesScreen ready={adapterReady} onRun={runModulesScan} onShare={shareModules} lookup={lookupDtc} onGoHome={() => setScreen('scan')} />}
         {screen === 'live' && <LiveScreen ready={adapterReady} simulated={mode === 'simulator'} makeTransport={makeTransport} vehicle={active ? vehicleLabel(active) : null} onGoHome={() => setScreen('scan')} />}
         {screen === 'backup' && <BackupScreen onRestored={loadAll} />}

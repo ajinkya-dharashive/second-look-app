@@ -27,6 +27,7 @@ export type IconName =
   | 'settings'
   | 'spark'
   | 'stop'
+  | 'trash'
   | 'user'
   | 'warning'
   | 'wifi';
@@ -140,6 +141,8 @@ function paths(name: IconName, color: string) {
           <Path d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />
         </>
       );
+    case 'trash':
+      return <Path d="M4 7h16M9 7V4h6v3M6 7l1 12.2A2 2 0 0 0 9 21h6a2 2 0 0 0 2-1.8L18 7M10 11v6M14 11v6" />;
     case 'warning':
       return (
         <>

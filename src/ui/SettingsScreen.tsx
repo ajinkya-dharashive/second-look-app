@@ -98,7 +98,7 @@ export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, on
           <MenuRow
             icon="clock"
             title="Scan history"
-            sub={historyCount === 0 ? 'Every scan you run is saved here' : `${historyCount} ${historyCount === 1 ? 'scan' : 'scans'} · codes seen again and again`}
+            sub={historyCount === 0 ? 'Every scan and check you run is saved here' : `${historyCount} ${historyCount === 1 ? 'entry' : 'entries'} · scans, full checks and codes seen again and again`}
             onPress={onOpenHistory}
           />
         </View>

@@ -10,6 +10,12 @@ export function withScan(history: ScanResult[], scan: ScanResult): ScanResult[] 
   return [scan, ...history].slice(0, MAX_HISTORY);
 }
 
+/** The list without the scans taken at these moments. Pure; an unknown timestamp is ignored. */
+export function removeScans(history: ScanResult[], timestamps: readonly number[]): ScanResult[] {
+  const gone = new Set(timestamps);
+  return history.filter((s) => !gone.has(s.timestamp));
+}
+
 /**
  * Does this scan belong to the vehicle? Scans saved before multiple vehicles have no id, so they are
  * matched by the label stored with them.

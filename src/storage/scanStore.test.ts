@@ -5,7 +5,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 
 import { ScanResult } from '../obd/scanner';
-import { cleanHistory, loadHistory, MAX_HISTORY, saveHistory, scansFor, scansUpTo, withScan } from './scanStore';
+import { cleanHistory, loadHistory, MAX_HISTORY, removeScans, saveHistory, scansFor, scansUpTo, withScan } from './scanStore';
 
 const scan = (timestamp: number): ScanResult => ({
   timestamp,
@@ -27,6 +27,20 @@ describe('withScan', () => {
     for (let i = 0; i < MAX_HISTORY + 5; i++) h = withScan(h, scan(i));
     expect(h).toHaveLength(MAX_HISTORY);
     expect(h[0].timestamp).toBe(MAX_HISTORY + 4);
+  });
+});
+
+describe('removeScans', () => {
+  test('removes only the named scans, keeps the order and does not change the input', () => {
+    const h = [scan(3), scan(2), scan(1)];
+    expect(removeScans(h, [2]).map((s) => s.timestamp)).toEqual([3, 1]);
+    expect(h).toHaveLength(3);
+  });
+
+  test('ignores unknown timestamps and copes with empty lists', () => {
+    expect(removeScans([scan(1)], [99])).toHaveLength(1);
+    expect(removeScans([], [1])).toEqual([]);
+    expect(removeScans([scan(1)], [])).toHaveLength(1);
   });
 });
 

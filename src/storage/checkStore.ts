@@ -20,6 +20,15 @@ export function withCheck(list: SavedCheck[], check: SavedCheck): SavedCheck[] {
   return [check, ...list.filter((c) => !(c.kind === check.kind && c.timestamp === check.timestamp))].slice(0, MAX_CHECKS);
 }
 
+/** A saved run is told apart by its kind and the moment it ran, the same rule `withCheck` uses to replace one. */
+export const checkKey = (check: Pick<SavedCheck, 'kind' | 'timestamp'>): string => `${check.kind}${check.timestamp}`;
+
+/** The list without the runs with these keys (see `checkKey`). Pure; an unknown key is ignored. */
+export function removeChecks(list: SavedCheck[], keys: readonly string[]): SavedCheck[] {
+  const gone = new Set(keys);
+  return list.filter((c) => !gone.has(checkKey(c)));
+}
+
 /** A stopped scan that found nothing says nothing worth keeping. */
 export function worthSaving(check: SavedCheck): boolean {
   return !(check.kind === 'modules' && check.result.cancelled && check.result.modules.length === 0);

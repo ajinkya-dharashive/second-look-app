@@ -1,18 +1,10 @@
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { DIY_LABEL, rupees } from '../dtc/adviceText';
 import { isGeneralGuidance } from '../dtc/derive';
 import { DtcEntry } from '../dtc/dtcDatabase';
 import { EntryNotes } from './EntryNotes';
 import { Icon } from './icons';
 import { fonts, makeStyles, useTheme } from './theme';
-
-const DIY_LABEL: Record<NonNullable<DtcEntry['diy']>, string> = {
-  easy: 'Easy: no tools or basic hand tools',
-  moderate: 'Moderate: some skill and tools',
-  hard: 'Hard: best left to someone experienced',
-  professional: 'Leave it to a workshop',
-};
-
-const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 
 interface Props {
   entry: DtcEntry | null;
@@ -50,7 +42,8 @@ export function DtcModal({ entry, onClose, onAsk }: Props) {
               <Text style={[styles.pillText, { color: u.fg }]}>{entry.urgency.toUpperCase()}</Text>
             </View>
 
-            <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+            {/* The code, title and urgency above and the Ask button below stay put; only this part scrolls. */}
+            <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator persistentScrollbar>
               {entry.do_not_drive === true && (
                 <View style={[styles.banner, { backgroundColor: u.bg, borderColor: u.accent }]} accessibilityRole="alert">
                   <Text style={[styles.bannerTitle, { color: u.fg }]}>Do not keep driving</Text>
@@ -138,7 +131,9 @@ const useStyles = makeStyles((t) => {
     close: { width: 32, height: 32, borderRadius: 10, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
     pill: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
     pillText: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 0.9 },
-    body: { flexGrow: 0 },
+    // flexShrink lets the scroll area give way to the card's maximum height, so long text scrolls instead of being cut off.
+    body: { flexGrow: 0, flexShrink: 1 },
+    bodyContent: { paddingBottom: 4 },
     head2: { fontFamily: fonts.uiBold, fontSize: 14, color: c.text, marginBottom: 4 },
     text: { fontFamily: fonts.ui, fontSize: 16, lineHeight: 24, color: c.muted },
     banner: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 4, marginBottom: 12 },

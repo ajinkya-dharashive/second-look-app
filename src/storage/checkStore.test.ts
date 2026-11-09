@@ -4,7 +4,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   setItem: async (k: string, v: string) => void mem.set(k, v),
 }));
 
-import { cleanChecks, loadChecks, MAX_CHECKS, SavedCheck, saveChecks, withCheck, worthSaving } from './checkStore';
+import { checkKey, cleanChecks, loadChecks, MAX_CHECKS, removeChecks, SavedCheck, saveChecks, withCheck, worthSaving } from './checkStore';
 
 const modules = (timestamp: number, found = 1, cancelled = false): SavedCheck => ({
   kind: 'modules',
@@ -25,6 +25,16 @@ test('newest first, capped, same run replaces itself', () => {
   expect(list).toHaveLength(MAX_CHECKS);
   expect(list[0].timestamp).toBe(MAX_CHECKS + 4);
   expect(withCheck(list, full(list[0].timestamp))).toHaveLength(MAX_CHECKS);
+});
+
+test('removeChecks removes by kind and time, so a full check and a module scan at the same moment are separate', () => {
+  const list = [full(5), modules(5), full(4)];
+  expect(checkKey(full(5))).not.toBe(checkKey(modules(5)));
+  const next = removeChecks(list, [checkKey(full(5))]);
+  expect(next.map(checkKey)).toEqual([checkKey(modules(5)), checkKey(full(4))]);
+  expect(list).toHaveLength(3);
+  expect(removeChecks(list, ['full999'])).toHaveLength(3);
+  expect(removeChecks([], [checkKey(full(1))])).toEqual([]);
 });
 
 test('a stopped scan that found nothing is not worth saving', () => {

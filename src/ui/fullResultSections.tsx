@@ -5,6 +5,7 @@ import { NOT_CHECKED } from '../report/sections/notChecked';
 import type { FullCheckResult } from '../obd/fullScan';
 import { freezeRows, trimNote } from '../obd/freezeFrame';
 import { Collapsible } from './Collapsible';
+import { DtcRow } from './DtcRow';
 import { verdictResultSection } from './FullVerdictCard'; // slot A (plan A)
 import { mode06ResultSections } from './Mode06Card'; // slot F (plan F)
 import { TermLabel } from './TermLabel';
@@ -35,6 +36,8 @@ export interface ResultCtx {
   /** Open or closed, for a collapsible section. Always false for a section that is not collapsible. */
   open: boolean;
   toggle: () => void;
+  /** Present while the owner is choosing which codes to clear. Only the code sections read it. */
+  selection?: { selected: ReadonlySet<string>; toggle: (code: string) => void };
 }
 
 export interface ResultSection {
@@ -51,22 +54,30 @@ export interface ResultSection {
 
 const count = (n: number, one: string) => (n === 0 ? 'None' : `${n} ${one}${n === 1 ? '' : 's'}`);
 
-function codeCard(id: string, order: number, title: string, standard: string, note: string, pick: (r: FullCheckResult) => FullCheckResult['stored']): ResultSection {
+function codeCard(
+  id: string,
+  order: number,
+  title: string,
+  standard: string,
+  note: string,
+  pick: (r: FullCheckResult) => FullCheckResult['stored'],
+  /** Stored and possible problems can be ticked for clearing; permanent ones stay until the car sees the repair worked. */
+  canClear = true,
+): ResultSection {
   return {
     id,
     order,
     collapsible: true,
     defaultOpen: (r) => pick(r).length > 0,
-    render: (r, { styles, open, toggle }) => {
+    render: (r, { styles, open, toggle, selection }) => {
       const list = pick(r);
+      const choosing = !!selection && canClear;
       return (
-        <Collapsible plain={title} standard={standard} summary={count(list.length, 'code')} open={open} onToggle={toggle}>
+        <Collapsible plain={title} standard={standard} summary={count(list.length, 'code')} open={open || (choosing && list.length > 0)} onToggle={toggle}>
           <Text style={styles.muted}>{list.length === 0 ? 'None.' : note}</Text>
+          {selection && !canClear && list.length > 0 && <Text style={styles.muted}>Clearing does not remove these, so they cannot be ticked.</Text>}
           {list.map((e) => (
-            <View key={e.code} style={styles.codeRow}>
-              <Text style={styles.code}>{e.code}</Text>
-              <Text style={[styles.body, { flex: 1 }]}>{e.short_description}</Text>
-            </View>
+            <DtcRow key={e.code} entry={e} selectable={choosing} selected={!!selection?.selected.has(e.code)} onToggle={() => selection?.toggle(e.code)} />
           ))}
         </Collapsible>
       );
@@ -100,7 +111,7 @@ export const coreResultSections: ResultSection[] = [
   },
   codeCard('stored', 200, 'Problems the car has saved', 'Stored DTCs', 'Confirmed by the car.', (r) => r.stored),
   codeCard('pending', 300, 'Possible problems', 'Pending DTCs', 'The car noticed these once but has not confirmed them.', (r) => r.pending),
-  codeCard('permanent', 400, 'Problems that stay until fixed', 'Permanent DTCs', "These stay on the car's list until it checks and sees the repair worked.", (r) => r.permanent),
+  codeCard('permanent', 400, 'Problems that stay until fixed', 'Permanent DTCs', "These stay on the car's list until it checks and sees the repair worked.", (r) => r.permanent, false),
   {
     id: 'freeze',
     order: 500,

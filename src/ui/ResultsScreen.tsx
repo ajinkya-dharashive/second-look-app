@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
-import { DtcEntry } from '../dtc/dtcDatabase';
 import { CodeTrack, recurringNote } from '../obd/codeHistory';
 import { ScanResult } from '../obd/scanner';
-import { EntryNotes } from './EntryNotes';
+import { DtcRow } from './DtcRow';
+import { selectAll, toggle, toggleAll, allSelected, type Selection } from './selection';
 import { FreezeFrameCard, PendingPanel } from './ExtraReadings';
+import { SelectionBar } from './SelectionBar';
 import { VerdictCard } from './VerdictCard';
 import { fonts, makeStyles, useTheme } from './theme';
 
@@ -13,8 +14,13 @@ interface Props {
   result: ScanResult | null;
   error: string | null;
   onScanAgain: () => void;
-  /** Omitted for older runs: clearing codes acts on the car, so it's only offered for the latest scan. */
-  onClear?: () => void;
+  /**
+   * Omitted for older runs: clearing codes acts on the car, so it's only offered for the latest scan. Gets the codes
+   * the owner ticked; the car still clears all of them at once, and the question says so.
+   */
+  onClear?: (selected: string[]) => void;
+  /** Removes this scan from History, after a question. Omitted for the sample scan. */
+  onDelete?: () => void;
   /** Shown on the error page, so a failed scan can be sent along with its log. */
   onShareReport?: () => void;
   /** Opens the offline assistant with this scan's codes and readings as context. */
@@ -25,9 +31,13 @@ interface Props {
   demo?: boolean;
 }
 
-export function ResultsScreen({ result, error, onScanAgain, onClear, onShareReport, onAskAi, tracks = [], demo = false }: Props) {
+export function ResultsScreen({ result, error, onScanAgain, onClear, onDelete, onShareReport, onAskAi, tracks = [], demo = false }: Props) {
   const styles = useStyles();
   const { urgency: urgencyStyle } = useTheme();
+  // Choosing which codes to clear. Off until "Clear codes" is tapped; then every code starts ticked.
+  const [choosing, setChoosing] = useState(false);
+  const [picked, setPicked] = useState<Selection>(new Set<string>());
+  const codeIds = (result?.codes ?? []).map((c) => c.code);
   if (error) {
     return (
       <Page center>
@@ -82,6 +92,11 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onShareRepo
             <Text style={styles.outlinedText}>Ask AI about this scan</Text>
           </Pressable>
         )}
+        {onDelete && (
+          <Pressable style={[styles.outlined, { borderColor: urgencyStyle.Critical.accent }]} onPress={onDelete} accessibilityRole="button">
+            <Text style={[styles.outlinedText, { color: urgencyStyle.Critical.fg }]}>Delete this scan</Text>
+          </Pressable>
+        )}
       </Page>
     );
   }
@@ -105,7 +120,14 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onShareRepo
 
       <View style={styles.panel}>
         {result.codes.map((c) => (
-          <DtcRow key={c.code} entry={c} note={recurringNote(tracks, c.code)} />
+          <DtcRow
+            key={c.code}
+            entry={c}
+            note={recurringNote(tracks, c.code)}
+            selectable={choosing}
+            selected={picked.has(c.code)}
+            onToggle={() => setPicked((p) => toggle(p, c.code))}
+          />
         ))}
       </View>
       <FreezeFrameCard freeze={result.freeze} />
@@ -119,9 +141,36 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onShareRepo
           <Text style={styles.outlinedText}>Ask AI about this scan</Text>
         </Pressable>
       )}
-      {onClear && (
-        <Pressable style={styles.outlined} onPress={onClear} accessibilityRole="button">
+      {onClear && !choosing && (
+        <Pressable
+          style={styles.outlined}
+          onPress={() => {
+            setPicked(selectAll(codeIds));
+            setChoosing(true);
+          }}
+          accessibilityRole="button"
+        >
           <Text style={styles.outlinedText}>Clear codes</Text>
+        </Pressable>
+      )}
+      {onClear && choosing && (
+        <SelectionBar
+          count={picked.size}
+          total={codeIds.length}
+          allSelected={allSelected(codeIds, picked)}
+          onToggleAll={() => setPicked((p) => toggleAll(codeIds, p))}
+          onCancel={() => setChoosing(false)}
+          actionLabel="Clear codes"
+          onAction={() => {
+            const chosen = codeIds.filter((id) => picked.has(id));
+            setChoosing(false);
+            onClear(chosen);
+          }}
+        />
+      )}
+      {onDelete && !choosing && (
+        <Pressable style={[styles.outlined, { borderColor: urgencyStyle.Critical.accent }]} onPress={onDelete} accessibilityRole="button">
+          <Text style={[styles.outlinedText, { color: urgencyStyle.Critical.fg }]}>Delete this scan</Text>
         </Pressable>
       )}
     </Page>
@@ -145,51 +194,6 @@ function Page({ children, center }: { children: React.ReactNode; center?: boolea
     <ScrollView contentContainerStyle={[styles.scroll, center && styles.scrollCenter]}>
       <View style={[styles.page, center && styles.pageCenter]}>{children}</View>
     </ScrollView>
-  );
-}
-
-function DtcRow({ entry, note }: { entry: DtcEntry; note: string | null }) {
-  const styles = useStyles();
-  const { urgency } = useTheme();
-  const [open, setOpen] = useState(false);
-  const u = urgency[entry.urgency];
-  return (
-    <View>
-      <Pressable style={styles.row} onPress={() => setOpen((o) => !o)} accessibilityRole="button" accessibilityState={{ expanded: open }}>
-        <View style={[styles.bubble, { backgroundColor: u.bg }]}>
-          <Text style={[styles.bubbleText, { color: u.accent }]}>!</Text>
-        </View>
-        <View style={styles.rowMain}>
-          <Text style={[styles.code, { color: u.fg }]}>{entry.code}</Text>
-          <Text style={styles.rowTitle}>{entry.short_description}</Text>
-          <Text style={styles.rowSub} numberOfLines={open ? undefined : 1}>
-            {entry.likely_causes[0] ?? entry.category}
-          </Text>
-          {!!note && <Text style={styles.rowNote}>{note}</Text>}
-        </View>
-        <View style={[styles.pill, { backgroundColor: u.bg }]}>
-          <Text style={[styles.pillText, { color: u.fg }]}>{entry.urgency.toUpperCase()}</Text>
-        </View>
-        <Text style={[styles.chevron, open && styles.chevronOpen]}>›</Text>
-      </Pressable>
-      {open && (
-        <View style={styles.detail}>
-          <Text style={styles.detailHead}>What this means</Text>
-          <Text style={styles.detailBody}>{entry.explanation}</Text>
-          {entry.likely_causes.length > 0 && (
-            <>
-              <Text style={[styles.detailHead, { marginTop: 10 }]}>Likely causes</Text>
-              {entry.likely_causes.map((cause) => (
-                <Text key={cause} style={styles.detailBody}>
-                  • {cause}
-                </Text>
-              ))}
-            </>
-          )}
-          <EntryNotes entry={entry} />
-        </View>
-      )}
-    </View>
   );
 }
 
