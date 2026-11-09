@@ -41,7 +41,9 @@ export function BottomNav({ active, onChange }: Props) {
               <View key={on ? 'on' : 'off'} style={[styles.pill, on && styles.pillOn]}>
                 <Icon name={i.icon} size={22} color={on ? colors.onLime : INACTIVE} />
               </View>
-              <Text style={[styles.label, on && styles.labelOn]}>{i.label}</Text>
+              <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={[styles.label, on && styles.labelOn]}>
+                {i.label}
+              </Text>
             </Pressable>
           );
         })}

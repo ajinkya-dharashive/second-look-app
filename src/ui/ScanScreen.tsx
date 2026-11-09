@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Easing, ScrollView, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
 import { AdapterInfo } from '../ble/bleTransport';
@@ -80,6 +80,8 @@ interface Props {
   onStart: () => void;
   /** Runs a sample scan with made-up codes, for trying the app without an adapter. */
   onStartDemo: () => void;
+  /** Opens the Full check, which reads everything the car will report. */
+  onOpenFullCheck: () => void;
   result: ScanResult | null;
   onViewResults: () => void;
   /** Taps on the vehicle chip: pick a vehicle, or add the first one. */
@@ -125,6 +127,7 @@ export function ScanScreen({
   onScenario,
   onStart,
   onStartDemo,
+  onOpenFullCheck,
   result,
   onViewResults,
   onVehiclePress,
@@ -159,7 +162,7 @@ export function ScanScreen({
   const { colors, urgency, scheme } = useTheme();
   const needsAdapter = (mode === 'bluetooth' && !selectedAdapter) || (mode === 'wifi' && !wifiValid);
   const [selected, setSelected] = useState<DtcEntry | null>(null);
-  const progress = useRef(new Animated.Value(0)).current;
+  const [progress] = useState(() => new Animated.Value(0));
 
   const reduceMotion = useReduceMotion();
 
@@ -340,6 +343,11 @@ export function ScanScreen({
             </Text>
           </Pressable>
           <Text style={styles.note}>Ignition on, engine can be off</Text>
+          {!scanning && !needsAdapter && (
+            <Pressable onPress={onOpenFullCheck} accessibilityRole="button" style={styles.demoLink}>
+              <Text style={styles.demoLinkText}>Want everything? Run a Full check</Text>
+            </Pressable>
+          )}
           {!scanning && (
             <Pressable onPress={onStartDemo} accessibilityRole="button" style={styles.demoLink}>
               <Text style={styles.demoLinkText}>No adapter yet? Try a demo scan</Text>
@@ -459,7 +467,7 @@ export function ScanScreen({
                 mono
               />
               <Text style={styles.hint}>
-                First join the adapter's WiFi network in your phone's settings. Your phone has no internet while connected to it.
+                First join the adapter&apos;s WiFi network in your phone&apos;s settings. Your phone has no internet while connected to it.
               </Text>
             </>
           ) : (

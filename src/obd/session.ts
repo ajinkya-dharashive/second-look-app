@@ -65,11 +65,11 @@ let adapterBusy = false;
  * Only one thing may use the adapter at a time: a second connection to the same adapter makes both fail or read
  * garbage. A second request while one is running is refused with ScanError('busy') instead of starting.
  */
-export async function withAdapter<T>(use: () => Promise<T>): Promise<T> {
+export async function withAdapter<T>(job: () => Promise<T>): Promise<T> {
   if (adapterBusy) throw new ScanError('busy', 'The adapter is already in use');
   adapterBusy = true;
   try {
-    return await use();
+    return await job();
   } finally {
     adapterBusy = false;
   }

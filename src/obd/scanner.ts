@@ -124,7 +124,7 @@ export async function runScan(
 export async function clearCodes(t: ObdTransport): Promise<void> {
   try {
     log('scan', 'clear codes started');
-    await t.connect();
+    await connectAdapter(t, 'clear codes');
     if (!(await initAdapter(t)) && !(await initAdapter(t))) throw new ScanError('init', 'Adapter did not respond');
     const reply = await t.send('04');
     log('scan', `clear codes reply: ${reply}`);
@@ -147,12 +147,7 @@ export async function clearCodes(t: ObdTransport): Promise<void> {
 export async function readBatteryVoltage(t: ObdTransport): Promise<number | null> {
   try {
     log('scan', 'voltage read started');
-    try {
-      await t.connect();
-    } catch (e) {
-      if (e instanceof Error && e.name === 'BlePermissionError') throw new ScanError('permission', 'Bluetooth permission denied');
-      throw new ScanError('connect', 'Device not found');
-    }
+    await connectAdapter(t, 'voltage read');
     await initAdapter(t);
     const fromAdapter = parseAdapterVoltage(await t.send('ATRV'));
     const volts = fromAdapter ?? parseControlModuleVoltage(await t.send('0142'));

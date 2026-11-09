@@ -618,6 +618,7 @@ function AppContent() {
             onScenario={setScenario}
             onStart={() => start()}
             onStartDemo={startDemo}
+            onOpenFullCheck={() => openPage('fullCheck', 'scan')}
             adaptersSupported={ADAPTERS_SUPPORTED || WIFI_SUPPORTED}
             mode={mode}
             onMode={setMode}

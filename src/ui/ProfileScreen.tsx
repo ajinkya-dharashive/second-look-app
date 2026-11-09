@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
 import { initials, isValidEmail, Profile } from '../storage/profileStore';
@@ -14,7 +14,12 @@ export function ProfileScreen({ profile, onSave }: Props) {
   const styles = useStyles();
   const [draft, setDraft] = useState(profile);
   const [saved, setSaved] = useState(false);
-  useEffect(() => setDraft(profile), [profile]);
+  // Start from the saved profile again whenever it changes (for example after a restore).
+  const [seen, setSeen] = useState(profile);
+  if (profile !== seen) {
+    setSeen(profile);
+    setDraft(profile);
+  }
 
   const set = (k: keyof Profile) => (text: string) => {
     setSaved(false);

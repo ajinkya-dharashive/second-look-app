@@ -1,5 +1,5 @@
 import type { ModuleFound, ModulesResult } from './modulesScan';
-import { describeStatus, describeStatusStandard, isActiveFault } from './udsDtc';
+import { describeStatusStandard, isActiveFault } from './udsDtc';
 
 /** The two addresses whose job is standard; any other computer is only known by its address. */
 export function moduleName(requestId: string): string {

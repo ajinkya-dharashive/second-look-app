@@ -123,7 +123,7 @@ export function LibraryScreen({ onAskAi }: { onAskAi: (entry: DtcEntry) => void 
             <LightCard light={item} open={openLight === item.id} onPress={() => setOpenLight((o) => (o === item.id ? null : item.id))} />
           )}
           ListEmptyComponent={<Empty text="No dashboard lights match your search." />}
-          ListFooterComponent={<Text style={styles.disclaimer}>Symbols vary a little between makes. Check your owner's manual for your exact car.</Text>}
+          ListFooterComponent={<Text style={styles.disclaimer}>Symbols vary a little between makes. Check your owner&apos;s manual for your exact car.</Text>}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"

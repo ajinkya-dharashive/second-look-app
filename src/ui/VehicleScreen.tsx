@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Linking, ScrollView, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
 import { daysUntil, describeExpiry, expiryStatus, formatDate, maskDate, parseDate, REMINDER_DAYS } from '../reminders/expiry';
@@ -49,11 +49,14 @@ export function VehicleScreen({ vehicle, onSave, onDelete }: Props) {
   const [note, setNote] = useState<string | null>(null);
   const [checkNote, setCheckNote] = useState<string | null>(null);
 
-  useEffect(() => {
+  // Start from the saved vehicle again whenever it changes.
+  const [seen, setSeen] = useState(vehicle);
+  if (vehicle !== seen) {
+    setSeen(vehicle);
     setDraft(vehicle);
     setPuc(formatDate(vehicle.pucExpiry));
     setIns(formatDate(vehicle.insuranceExpiry));
-  }, [vehicle]);
+  }
 
   const touch = () => {
     setSaved(false);
@@ -188,7 +191,7 @@ export function VehicleScreen({ vehicle, onSave, onDelete }: Props) {
         <View style={styles.card}>
           <View>
             <Text style={styles.sectionTitle}>Renewals</Text>
-            <Text style={styles.sectionSub}>You'll be reminded {REMINDER_DAYS} days before each one expires.</Text>
+            <Text style={styles.sectionSub}>You&apos;ll be reminded {REMINDER_DAYS} days before each one expires.</Text>
           </View>
           <DateField
             label="PUC EXPIRY"

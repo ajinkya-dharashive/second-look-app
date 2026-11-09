@@ -34,7 +34,7 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onShareRepo
         <View style={[styles.bigBubble, { backgroundColor: urgencyStyle.Critical.bg }]}>
           <Text style={[styles.bigBubbleText, { color: urgencyStyle.Critical.accent }]}>!</Text>
         </View>
-        <Text style={styles.h2}>Couldn't read the vehicle</Text>
+        <Text style={styles.h2}>Couldn&apos;t read the vehicle</Text>
         <Text style={[styles.muted, styles.centerText]}>{error}</Text>
         <Pressable style={styles.outlined} onPress={onScanAgain} accessibilityRole="button">
           <Text style={styles.outlinedText}>Try again</Text>

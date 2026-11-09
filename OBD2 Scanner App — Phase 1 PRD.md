@@ -109,7 +109,10 @@ Chassis and engine numbers are free text, upper-cased with spaces and symbols re
 
 - Works offline. The only network use is the one-time download of the AI model, started by the owner on purpose; no account is needed and nothing is uploaded (fonts and the code database are bundled)
 - Handles a BLE drop and reconnect without crashing
-- Android is the main target. An iPhone build also exists (see Added after Phase 1); neither has yet been run against a real car
+- Android is the main target. An iPhone build also exists (see Added after Phase 1). The iPhone build has been run against two real cars over Bluetooth (Nov 2026); the Android phone still carries an older build and has not
+- Only one thing may use the adapter at a time (a scan, the battery check, the full check, the other-car-computers scan or Clear codes); a second request is refused with a plain message instead of opening a second connection
+- Leaving a scan screen stops the scan and lets go of the adapter
+- Failures say why in plain words: no Bluetooth permission, Bluetooth switched off or not allowed, adapter not found, adapter not answering, car not reachable, link lost, or another check still running
 - DTC database adds under 5 MB to app size (it is about 3.9 MB). The AI model is not part of the app size: it is a separate 0.5–0.8 GB download
 - Profile, vehicle and scan history are stored on the device only; no accounts and no authentication
 
@@ -118,7 +121,7 @@ Chassis and engine numbers are free text, upper-cased with spaces and symbols re
 - Manufacturer-specific (P1xxx) codes (no open list exists; the app says the maker decides what they mean)
 - Trend charts over time (a plain scan history list is in scope)
 - Sign-in, accounts or cloud sync
-- Battery voltage, service-due reminders and live-data sparklines from the reference design
+- Live-data sparklines from the reference design (battery voltage and service reminders are built; see Phase 3)
 - "Questions to ask your mechanic" guidance per code (discussed, deferred)
 
 ## Success criteria
@@ -127,7 +130,9 @@ Chassis and engine numbers are free text, upper-cased with spaces and symbols re
 - Every generic P0xxx code returned maps to an explanation and urgency level — no unhandled "unknown code"
 - The build runs a full scan cycle on an Android device without crashing
 
-Status on Oct 30: the first is not met (never run against a real car). The second is met by the larger code library, and a code we have no details for now says so in plain words. The third is not met on Android; a simulated scan has run on an iPhone.
+Status on Nov 9: the first is partly met (the app connects to the MODAXE and scans real cars, but neither had a stored code to read).
+
+Earlier status, Oct 30: the first was not met (never run against a real car). The second is met by the larger code library, and a code we have no details for now says so in plain words. The third is not met on Android; a simulated scan has run on an iPhone.
 
 ## Flexibility additions (built)
 
@@ -143,7 +148,7 @@ Three additions beyond the first Phase 1 build, aimed at making the app flexible
 
 | Area | State |
 | --- | --- |
-| Parser, simulator, DTC database, scan flow, history, library, settings | Done; 507 automated tests and the type-check pass |
+| Parser, simulator, DTC database, scan flow, history, library, settings | Done; 678 automated tests and the type-check pass (Nov 2026) |
 | Offline AI assistant, Manage AI, saved chats | Built; on an iPhone the model downloaded, loaded and answered, and saved chats were reported working. Not yet tried on Android |
 | Larger code library (9,533 codes), plain-words scan steps, trust notes, maker-specific code message | Built and tested against the real database file; not yet seen on the phone, because the iPhone was offline when the build was due |
 | Phase 3, Slice 1: "what should I do now?" verdict, code history, service log with reminders | Built and tested (507 tests); checked in the browser build with seeded scans, jobs and a bill photo. Not yet seen on a phone. Taking a photo, the camera permission and the date reminders as phone notifications are unchecked (they need a new native build) |
@@ -153,8 +158,8 @@ Three additions beyond the first Phase 1 build, aimed at making the app flexible
 | App icon, splash screen, favicon | Done from the Second Look logo; Done from the Second Look logo; confirmed in the Oct 29 build (launcher name and icon, in-app logo) |
 | WiFi transport | Written and unit-tested against a fake adapter socket; in the Oct 29 build and the WiFi screen opens on the phone; never run against a real adapter |
 | Full flow in the simulator (Chrome) | Verified, including all six scenarios, Clear codes and persistence |
-| Real BLE link to the MODAXE | Written, not yet run. Needs a phone build (Android or the iPhone) and the scanner in a car |
-| Success criteria on a real vehicle | Not yet met |
+| Real BLE link to the MODAXE | Run on the iPhone against two real cars (Nov 2026): connects, picks the right serial line, reads the standard codes (none found on either car) and the battery voltage. Not yet run from Android |
+| Success criteria on a real vehicle | Connection and a full standard scan met; reading at least one real stored code is not yet met (neither test car had one) |
 | Android hardware back button | Checked on the phone: Settings returns to Home |
 | Renewal dates, validation and the Home card | Done; verified in Chrome and on an Android phone |
 | Phone notifications for renewals | Checked on the phone: permission prompt on save, and a reminder scheduled for 9:00 the next day for a PUC date 10 days out (the 15-day point had passed). The notification itself has not yet been seen to fire |
@@ -165,23 +170,23 @@ Three additions beyond the first Phase 1 build, aimed at making the app flexible
 - Risk: Bluetooth has not been tested against the real scanner. The iPhone build includes Bluetooth, so it can be tried there now; for Android the options are an EAS cloud build (needs a free Expo account) or a local Android SDK. An iPhone EAS build is not possible without a paid Apple developer account; local Xcode builds work.
 - Risk: urgency ratings and explanations are unreviewed (see above).
 - Risk: the health score on Home is a simple estimate, not a manufacturer metric. It starts at 100 and subtracts 25 per Critical code, 10 per Moderate, 4 per Low and 1 per Informational, down to 0.
-- Risk: a few dashboard icons are the closest available match, not the exact standard symbol: the transmission temperature light uses a car-with-gear icon, the diesel glow plug uses a heat icon, and the diesel particulate filter uses a smoke icon.
+- Risk: a few dashboard icons are the closest available match, not the exact standard symbol: the transmission temperature light uses a car-with-gear icon, the diesel glow plug is drawn as a two-loop coil (the shape on real dashboards), and the diesel particulate filter uses a smoke icon.
 - Assumption: a live vehicle and the scanner are both available for testing.
 - Assumption: an Android test device is available. (An iPhone is available and in use.)
 - Risk: the MODAXE V2.2 is a Bluetooth adapter, so the WiFi path can't be tried with it. Until a WiFi adapter is tested, WiFi is checked only against a fake socket, and its port and address defaults are assumptions based on common adapters.
 - Note: the TCP library (`react-native-tcp-socket`) built and linked in the Oct 29 Android build. A scan over it is still untested.
 - Risk: the imported code ratings are estimates and 6,533 of the 9,533 OBDex entries were never reviewed by its authors. The app says so on each one, but a person who knows cars should still review at least the Critical and Low ones. The rules never rated a code lower than the owner's hand ratings on the 209 hand-written codes, but they were tuned on those same codes.
 - Risk: the assistant is a 1 billion parameter model. It can give a wrong or vague answer, and its topic guard can be talked around. Answers are based on the scan facts and say "not sure" when the facts do not cover a question, but they are not a mechanic's opinion.
-- Risk: the AI model downloads from huggingface.co, and the file addresses could change; the download also needs 0.8 GB of free space and about 3.5 GB of phone memory for the larger model.
-- Risk: `expo-file-system` 58.0.13 has a bug that makes file sizes and download progress fail. The app works around it, so that workaround should be revisited when the library is updated.
+- Risk: the AI model downloads from huggingface.co (public repos of ggml-org and Qwen), the only source, each link pinned to a specific commit of its repo (so the owner re-uploading or renaming a file cannot change it). If Hugging Face is down or the owner replaces or renames a file, the download fails with a plain message (a size check rejects a changed file, so nothing is corrupted). Checked Nov 2026: all three pinned links work and match the expected sizes. Not yet done: a second mirror, and resumable downloads (a dropped connection restarts from 0%). The download also needs 0.8 GB of free space and about 3.5 GB of phone memory for the larger model.
+- Risk: `expo-file-system` 58.0.13 has a bug that makes file sizes and its new progress event fail. The app reads sizes through the library's older API and downloads with the older resumable download call, which reports progress (Nov 2026: the progress bar used to stay at 0% because the system writes the download to a temporary file first). Revisit when the library is updated.
 - Note: the open OBDex list is credited in the code library footer. CC0 does not require this.
 
 ## Remaining work
 
 Not done, in rough order of importance:
 
-1. **Test on a real car.** Run a scan against the MODAXE over Bluetooth, on the iPhone build or an Android build. This is the first success criterion and the biggest unknown.
-2. **Build and run on Android**, the stated target: the full scan cycle, and the assistant (model load speed and memory on a mid-range phone).
+1. **Test more on a real car.** The standard scan and battery check work on two real cars. Still to do: a car that has a stored code, the Full check, and the other-car-computers scan (the 2016 Honda City: which addresses answer, whether faults list through the standard request, the code format).
+2. **Rebuild and run on Android**, the stated target. The phone has an older build without the Bluetooth fix, the Full check, the car-computers scan or the other fixes of Nov 2026. Needs a new cloud build (about 20 minutes on the free queue) and a run of the full scan cycle and the assistant.
 3. **Try WiFi against a real WiFi adapter.** The MODAXE is Bluetooth only.
 4. **Confirm a renewal notification actually fires**, and check the shared diagnostic report on a phone.
 5. **Have someone who knows cars review the ratings**, starting with Critical and Low.
@@ -246,7 +251,8 @@ These build on data the app already stores, so they carry the least risk.
 
 ### Design rules for iPhone and Android (one design, the stricter rule of both)
 
-- Text never goes below 11 pt (iOS minimum and Material's smallest label size); helper text is 12 or more. Text scales with the phone's font-size setting, and long lines may wrap rather than truncate.
+- Text never goes below 12 pt (the iOS minimum is 11, Material's smallest label 11); helper text is 14 or more and body and button text 16 to 17, raised in Nov 2026 after a design review found the first sizes too small to read in a car or garage. Text scales with the phone's font-size setting, and long lines may wrap rather than truncate (Settings descriptions are no longer cut off). Not yet checked at the largest accessibility size on a phone.
+- Confirmations such as "Report copied" appear as a short message above the tab bar (a toast, read aloud to screen readers), not as an alert. Alerts are kept for real decisions: delete, restore, clear codes.
 - Contrast of at least 4.5:1 for text in both light and dark (light palette: muted `#5d6056`, danger `#b9421a`, urgency text colours darker than their fills). The pale accent colours are for icons and fills, never text.
 - Every control has a hit area of at least 48 by 48 (iOS asks 44, Material 48): small icons get extra `hitSlop`, chips are 44 tall plus slop.
 - Native pickers and share sheets are used on each platform (date picker sheet on iPhone, system dialog on Android); back is the left-edge swipe on iPhone and the system back on Android.
@@ -275,6 +281,16 @@ These build on data the app already stores, so they carry the least risk.
 - On screen, the Full check, the freeze frame, the possible-problems panel and the other-car-computers scan show each plain-words name with the standard name beneath it in small grey type ("Exhaust cleaner (catalytic converter)" over "Catalyst"; "Fuel mixture correction (learned)" over "Long-term fuel trim"; "Possible problems" over "Pending DTCs"). Help has a "Words you may hear" glossary that explains each pair.
 - Shared reports use the standard names only (DTC modes, PIDs, readiness monitors, UDS), because that is what a garage expects. They have no plain-words labels.
 - Rule for new text: plain words first, standard name beside it, standard names alone in exports.
+
+### Changes of 8 and 9 Nov 2026
+
+- **Ask AI chat.** A fresh launch of the app opens Ask AI on a new empty chat. Switching tabs or menus inside the app returns to the chat that was open (or the same empty new chat). Earlier chats stay saved under Chats. A chat started from a scan result or a code still reopens its latest conversation.
+- **Model download and delete.** The progress bar now moves (see the file-system risk above). A cancelled or failed download leaves no partial file; a server error or wrong-size file is rejected with a plain message. A model that is on the phone but will not start (out of memory, damaged) stays listed as "Downloaded, but it would not start" with Try again and Delete, and is no longer offered for download again. A delete that fails keeps the model and shows the reason.
+- **Adapter safety.** One scan, battery reading, full check, car-computers scan or Clear codes at a time. Leaving a scan screen stops it. Two quick taps on different Battery check steps start only one reading. The Bluetooth-off case now says so instead of "Device not found". Scan setup is shared in one file so these rules cannot drift apart.
+- **Cancelled car-computers scan** now reports how many addresses it really checked.
+- **Dashboard light.** The glow plug light is a coil.
+- **Larger text and toast messages**, as in the design rules above.
+- **Design review** (Nov 2026) found the app Good, nothing critical; done since: a "Want everything? Run a Full check" link under the scan button on Home, a cap on how large the tab labels grow, and the code now passes the linter with no errors; still open: lime and ink are close to a common default look (consider dashboard-light colours for status and lime only for the main action), and VoiceOver and the largest text size have not been tried on a phone.
 
 ### Open questions
 
