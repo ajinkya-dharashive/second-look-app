@@ -41,6 +41,25 @@ export function candidateIds(): string[] {
   return ids.map((n) => n.toString(16).toUpperCase());
 }
 
+/** The usual request-to-answer pairings: the answer is 8 higher (7E0 to 7E8) or 0x6A higher (710 to 77A). */
+const pairedAnswer = (u: { requestId: string; responseId: string }): boolean => {
+  const d = parseInt(u.responseId, 16) - parseInt(u.requestId, 16);
+  return d === 0x08 || d === 0x6a;
+};
+
+/**
+ * One answering address belongs to one unit. When several requests seem to be answered from the same address
+ * (a late reply picked up by the next request), keep the request that fits the usual pairing, else the first.
+ */
+export function dedupeUnits<T extends { requestId: string; responseId: string }>(found: T[]): T[] {
+  const keep = new Map<string, T>();
+  for (const u of found) {
+    const have = keep.get(u.responseId);
+    if (!have || (!pairedAnswer(have) && pairedAnswer(u))) keep.set(u.responseId, u);
+  }
+  return found.filter((u) => keep.get(u.responseId) === u);
+}
+
 /**
  * Looks for the car's other control units on its 11-bit CAN bus, and reads each one's fault memory. It sends only
  * "are you there" (3E 00) and "list your faults" (19 02 FF), so it reads and never changes, clears or writes anything.
@@ -97,7 +116,7 @@ export async function scanModules(
     }
 
     const modules: ModuleFound[] = [];
-    for (const f of found) {
+    for (const f of dedupeUnits(found)) {
       await ask(`ATSH${f.requestId}`);
       await ask(`ATCRA${f.responseId}`);
       const raw = await ask('1902FF', 4000);

@@ -35,6 +35,39 @@ function replyHex(raw: string): string {
     .replace(/[^0-9A-F]/g, '');
 }
 
+/**
+ * With headers on, the adapter prints each CAN frame as it arrived: "7E8 10 0B 59 02 FF ..." (first frame),
+ * "7E8 21 ..." (next frames), or "7E8 03 59 02 FF" (a short reply alone). This joins the frames into the message
+ * the unit sent, dropping the address, the frame-number bytes and the padding after the end. Null when the reply
+ * is not in that form (for example the numbered "0:" form the adapter uses with headers off).
+ */
+function framedPayload(raw: string): string | null {
+  const lines = raw
+    .toUpperCase()
+    .split(/[\r\n]+/)
+    .map((l) => l.trim())
+    .filter((l) => l !== '' && l !== '>' && !l.startsWith('SEARCHING'));
+  if (lines.length === 0 || lines.some((l) => l.includes(':'))) return null;
+  const frames = lines.map((l) => /^[0-9A-F]{3}((?:\s+[0-9A-F]{2}){2,8})$/.exec(l));
+  if (frames.some((m) => m === null)) return null;
+  const bytes: number[] = [];
+  let expected: number | null = null;
+  for (const m of frames) {
+    const b = (m as RegExpExecArray)[1].trim().split(/\s+/).map((h) => parseInt(h, 16));
+    const kind = b[0] >> 4;
+    if (kind === 0) bytes.push(...b.slice(1, 1 + (b[0] & 0xf)));
+    else if (kind === 1) {
+      expected = ((b[0] & 0xf) << 8) | b[1];
+      bytes.push(...b.slice(2));
+    } else if (kind === 2) bytes.push(...b.slice(1));
+    else return null;
+  }
+  return bytes
+    .slice(0, expected ?? bytes.length)
+    .map(hex2)
+    .join('');
+}
+
 export type UdsReadResult =
   | { kind: 'faults'; dtcs: UdsDtc[] }
   /** The unit answered but refused or does not know the request; `code` is the reason byte it gave (0x11 and 0x12 mean "not supported"). */
@@ -46,7 +79,7 @@ export type UdsReadResult =
  * address header (when headers are on) and may arrive in several frames.
  */
 export function parseUdsDtcs(raw: string): UdsReadResult {
-  const hex = replyHex(raw);
+  const hex = framedPayload(raw) ?? replyHex(raw);
   const negative = hex.indexOf('7F19');
   if (negative >= 0 && hex.length >= negative + 6) return { kind: 'refused', code: parseInt(hex.slice(negative + 4, negative + 6), 16) };
   const at = hex.indexOf('5902');

@@ -9,7 +9,7 @@ export const BACKUP_APP = 'second-look';
 export const BACKUP_VERSION = 1;
 
 /** Stored values that are JSON, and ones that are plain text (the active vehicle's id). */
-const JSON_KEYS = ['obd.vehicles', 'obd.history', 'obd.service', 'obd.service.dismissed', 'obd.documents', 'obd.profile'] as const;
+const JSON_KEYS = ['obd.vehicles', 'obd.history', 'obd.checks', 'obd.service', 'obd.service.dismissed', 'obd.documents', 'obd.profile'] as const;
 const TEXT_KEYS = ['obd.activeVehicle'] as const;
 
 export const BACKUP_KEYS: readonly string[] = [...JSON_KEYS, ...TEXT_KEYS];

@@ -48,6 +48,8 @@ import { BottomNav, Tab } from './src/ui/BottomNav';
 import { Header } from './src/ui/Header';
 import { Toast } from './src/ui/Toast';
 import { HistoryScreen } from './src/ui/HistoryScreen';
+import { CheckDetailScreen } from './src/ui/CheckDetailScreen';
+import { loadChecks, SavedCheck, saveChecks, withCheck, worthSaving } from './src/storage/checkStore';
 import { ResultsScreen } from './src/ui/ResultsScreen';
 import { ScanScreen } from './src/ui/ScanScreen';
 import { useEdgeSwipeBack } from './src/ui/useEdgeSwipeBack';
@@ -89,7 +91,7 @@ import { addDocPhoto, DocKind, removeDocPhoto, removeVehicleDocs, vehicleDocPhot
 import { addEntry, entriesFor, loadDismissed, loadService, photosOf, removeEntry, removeVehicleEntries, saveDismissed, saveService } from './src/storage/serviceStore';
 
 // The three tabs (Ask AI, Home, Settings), plus pages opened from them (History is a page under Settings). Back from a page returns to the tab it was opened from.
-type Page = 'detail' | 'library' | 'profile' | 'vehicles' | 'vehicle' | 'manageAi' | 'chats' | 'serviceLog' | 'history' | 'documents' | 'battery' | 'backup' | 'help' | 'privacy' | 'about' | 'fullCheck' | 'modules';
+type Page = 'detail' | 'library' | 'profile' | 'vehicles' | 'vehicle' | 'manageAi' | 'chats' | 'serviceLog' | 'history' | 'documents' | 'battery' | 'backup' | 'help' | 'privacy' | 'about' | 'fullCheck' | 'modules' | 'checkDetail';
 type Screen = Tab | Page;
 
 const NO_CONTEXT: ChatContext = { codes: [], live: [] };
@@ -161,6 +163,9 @@ function AppContent() {
 
   const [history, setHistory] = useState<ScanResult[]>([]);
   const historyRef = useRef<ScanResult[]>([]);
+  const [checks, setChecks] = useState<SavedCheck[]>([]);
+  const checksRef = useRef<SavedCheck[]>([]);
+  const [openCheck, setOpenCheck] = useState<SavedCheck | null>(null);
   const [detail, setDetail] = useState<ScanResult | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   // Which tab a detail/library page was opened from; Back returns there.
@@ -202,6 +207,10 @@ function AppContent() {
     loadHistory().then((h) => {
       historyRef.current = h;
       setHistory(h);
+    });
+    loadChecks().then((c) => {
+      checksRef.current = c;
+      setChecks(c);
     });
     loadGarage().then((g) => {
       setGarage(g);
@@ -262,7 +271,7 @@ function AppContent() {
   const parent = (): Screen =>
     screen === 'assistant' && assistantReturn
       ? assistantReturn
-      : screen === 'detail' && detailViaHistory
+      : (screen === 'detail' && detailViaHistory) || screen === 'checkDetail'
         ? 'history'
       : screen === 'vehicle' && editedViaList
         ? 'vehicles'
@@ -407,11 +416,27 @@ function AppContent() {
     }
   }
 
-  const runFullCheckNow = (onStep: Parameters<typeof runFullCheck>[2], leave: AbortSignal): Promise<FullCheckOutcome> =>
-    outcomeOf((t) => runFullCheck(t, lookupDtc, onStep, leave));
+  /** Keeps a finished Full check or other-computers scan in History. Never lets a storage problem spoil the result. */
+  function rememberCheck(check: SavedCheck) {
+    if (!worthSaving(check)) return;
+    const stamped = { ...check, vehicle: active ? vehicleLabel(active) : null, vehicleId: active?.id } as SavedCheck;
+    const next = withCheck(checksRef.current, stamped);
+    checksRef.current = next;
+    setChecks(next);
+    saveChecks(next).catch(() => {});
+  }
 
-  const runModulesScan = (onProgress: Parameters<typeof scanModules>[1], signal: AbortSignal, leave: AbortSignal): Promise<ModulesOutcome> =>
-    outcomeOf((t) => scanModules(t, onProgress, signal, leave));
+  const runFullCheckNow = async (onStep: Parameters<typeof runFullCheck>[2], leave: AbortSignal): Promise<FullCheckOutcome> => {
+    const outcome = await outcomeOf((t) => runFullCheck(t, lookupDtc, onStep, leave));
+    if ('result' in outcome) rememberCheck({ kind: 'full', timestamp: outcome.result.timestamp, result: outcome.result });
+    return outcome;
+  };
+
+  const runModulesScan = async (onProgress: Parameters<typeof scanModules>[1], signal: AbortSignal, leave: AbortSignal): Promise<ModulesOutcome> => {
+    const outcome = await outcomeOf((t) => scanModules(t, onProgress, signal, leave));
+    if ('result' in outcome) rememberCheck({ kind: 'modules', timestamp: outcome.result.timestamp, result: outcome.result });
+    return outcome;
+  };
 
   async function shareText(text: string) {
     announceShare(await shareReport(text));
@@ -636,8 +661,13 @@ function AppContent() {
         {screen === 'history' && (
           <HistoryScreen
             history={history}
+            checks={checks}
             vehicles={garage.vehicles}
             onOpen={(s) => openDetail(s, null, 'settings', true)}
+            onOpenCheck={(c) => {
+              setOpenCheck(c);
+              openPage('checkDetail', 'settings');
+            }}
             onGoHome={() => setScreen('scan')}
           />
         )}
@@ -706,6 +736,7 @@ function AppContent() {
           />
         )}
         {screen === 'battery' && <BatteryScreen ready={adapterReady} onRead={readVoltage} onGoHome={() => setScreen('scan')} />}
+        {screen === 'checkDetail' && openCheck && <CheckDetailScreen check={openCheck} lookup={lookupDtc} onShareFull={shareFullCheck} onShareModules={shareModules} />}
         {screen === 'fullCheck' && <FullCheckScreen ready={adapterReady} onRun={runFullCheckNow} onShare={shareFullCheck} onGoHome={() => setScreen('scan')} />}
         {screen === 'modules' && <ModulesScreen ready={adapterReady} onRun={runModulesScan} onShare={shareModules} lookup={lookupDtc} onGoHome={() => setScreen('scan')} />}
         {screen === 'backup' && <BackupScreen onRestored={loadAll} />}

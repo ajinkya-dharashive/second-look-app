@@ -1,0 +1,46 @@
+const mem = new Map<string, string>();
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: async (k: string) => mem.get(k) ?? null,
+  setItem: async (k: string, v: string) => void mem.set(k, v),
+}));
+
+import { cleanChecks, loadChecks, MAX_CHECKS, SavedCheck, saveChecks, withCheck, worthSaving } from './checkStore';
+
+const modules = (timestamp: number, found = 1, cancelled = false): SavedCheck => ({
+  kind: 'modules',
+  timestamp,
+  result: { timestamp, protocol: '6', scannable: true, probed: 10, modules: Array.from({ length: found }, () => ({ requestId: '7E0', responseId: '7E8', positive: true, read: { kind: 'none' as const } })), cancelled },
+});
+const full = (timestamp: number): SavedCheck => ({
+  kind: 'full',
+  timestamp,
+  result: { timestamp, vin: null, calibrationId: null, supported: [], status: null, stored: [], pending: [], permanent: [], freeze: null, live: [], responders: [], batteryVolts: null },
+});
+
+beforeEach(() => mem.clear());
+
+test('newest first, capped, same run replaces itself', () => {
+  let list: SavedCheck[] = [];
+  for (let i = 0; i < MAX_CHECKS + 5; i++) list = withCheck(list, full(i));
+  expect(list).toHaveLength(MAX_CHECKS);
+  expect(list[0].timestamp).toBe(MAX_CHECKS + 4);
+  expect(withCheck(list, full(list[0].timestamp))).toHaveLength(MAX_CHECKS);
+});
+
+test('a stopped scan that found nothing is not worth saving', () => {
+  expect(worthSaving(modules(1, 0, true))).toBe(false);
+  expect(worthSaving(modules(1, 0, false))).toBe(true);
+  expect(worthSaving(modules(1, 2, true))).toBe(true);
+});
+
+test('drops bad records and non-lists', () => {
+  expect(cleanChecks('x')).toEqual([]);
+  expect(cleanChecks([null, { kind: 'other', timestamp: 1, result: {} }, { kind: 'full', timestamp: 1, result: {} }, full(2), modules(3)])).toHaveLength(2);
+});
+
+test('round trip and corrupt storage', async () => {
+  await saveChecks([full(1), modules(2)]);
+  expect(await loadChecks()).toHaveLength(2);
+  mem.set('obd.checks', '{bad');
+  expect(await loadChecks()).toEqual([]);
+});

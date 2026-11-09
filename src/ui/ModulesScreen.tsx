@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
 import type { DtcEntry } from '../dtc/dtcDatabase';
-import { MODULES_NOTE, moduleName, moduleStandardName, moduleSummary } from '../obd/modulesReport';
+import { MODULES_NOTE } from '../obd/modulesReport';
 import type { ModuleProgress, ModulesResult } from '../obd/modulesScan';
-import { describeStatus, describeStatusStandard, isActiveFault } from '../obd/udsDtc';
-import { TermLabel } from './TermLabel';
-import { fonts, makeStyles, useTheme } from './theme';
+import { ModulesResultView } from './ModulesResultView';
+import { fonts, makeStyles } from './theme';
 
 export type ModulesOutcome = { result: ModulesResult } | { error: string };
 
@@ -24,7 +23,6 @@ interface Props {
 /** Looks for the car's other control units and lists the faults each one has stored. Reads only. */
 export function ModulesScreen({ ready, onRun, onShare, lookup, onGoHome }: Props) {
   const styles = useStyles();
-  const { urgency } = useTheme();
   const [progress, setProgress] = useState<ModuleProgress | null>(null);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<ModulesResult | null>(null);
@@ -98,58 +96,7 @@ export function ModulesScreen({ ready, onRun, onShare, lookup, onGoHome }: Props
         </View>
         {note && <Text style={styles.warn}>{note}</Text>}
 
-        {result && !result.scannable && (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Not scanned</Text>
-            <Text style={styles.body}>
-              This car&apos;s other computers talk in an older way that this scan cannot use. Older cars often use a slower single wire for them, which a plug-in Bluetooth scanner usually cannot reach.
-            </Text>
-          </View>
-        )}
-
-        {result?.scannable && (
-          <>
-            <Text style={styles.muted}>
-              {result.modules.length} car computer{result.modules.length === 1 ? '' : 's'} answered{result.cancelled ? ' before you stopped it' : ''}. Connection type: {result.protocol ?? 'not known'}.
-            </Text>
-            {result.modules.map((m) => (
-              <View key={m.requestId} style={styles.card}>
-                <TermLabel plain={moduleName(m.requestId)} standard={moduleStandardName(m.requestId)} bold />
-                <Text style={styles.muted}>
-                  Address {m.responseId}
-                </Text>
-                <Text style={styles.body}>{moduleSummary(m)}</Text>
-                {m.read.kind === 'faults' &&
-                  m.read.dtcs.map((d) => {
-                    const entry = lookup(d.sae);
-                    const active = isActiveFault(d.status);
-                    return (
-                      <View key={d.raw + d.status} style={styles.fault}>
-                        <View style={styles.faultHead}>
-                          <Text style={styles.code}>{d.raw}</Text>
-                          <Text style={[styles.pill, { color: active ? urgency.Critical.fg : urgency.Informational.fg }]}>{active ? 'HAPPENING NOW' : 'SAVED'}</Text>
-                        </View>
-                        <Text style={styles.body}>
-                          {entry.source === 'unknown' ? `Code ${d.sae}. We do not have a description for it. Look up ${d.raw} for your car’s make.` : `${d.sae}: ${entry.short_description}`}
-                        </Text>
-                        <Text style={styles.muted}>{describeStatus(d.status).join(', ') || 'no extra notes'}</Text>
-                        {describeStatusStandard(d.status).length > 0 && <Text style={styles.technical}>{describeStatusStandard(d.status).join(', ')}</Text>}
-                      </View>
-                    );
-                  })}
-              </View>
-            ))}
-            {result.modules.length <= 1 && (
-              <Text style={styles.muted}>
-                Only the engine computer answered. That is common: many cars hide their other computers from a plug-in scanner.
-              </Text>
-            )}
-            <Pressable accessibilityRole="button" onPress={() => onShare(result)} style={styles.outlined}>
-              <Text style={styles.outlinedText}>Share report</Text>
-            </Pressable>
-          </>
-        )}
-        <Text style={styles.foot}>{MODULES_NOTE}</Text>
+        {result ? <ModulesResultView key={result.timestamp} result={result} onShare={onShare} lookup={lookup} /> : <Text style={styles.foot}>{MODULES_NOTE}</Text>}
       </View>
     </ScrollView>
   );
@@ -163,9 +110,7 @@ const useStyles = makeStyles((t) => {
     beta: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text },
     muted: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21, color: c.muted },
-    body: { fontFamily: fonts.ui, fontSize: 15, lineHeight: 22, color: c.text },
     card: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 18, padding: 16, gap: 8, ...t.shadow },
-    cardTitle: { fontFamily: fonts.uiBold, fontSize: 17, color: c.text },
     primary: { backgroundColor: c.ink, borderRadius: 11, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
     primaryText: { fontFamily: fonts.uiBold, fontSize: 16, color: c.lime },
     outlined: { borderColor: c.line, borderWidth: 1, borderRadius: 11, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
@@ -174,10 +119,6 @@ const useStyles = makeStyles((t) => {
     track: { height: 8, borderRadius: 999, backgroundColor: c.raised, overflow: 'hidden' },
     fill: { height: 8, backgroundColor: c.lime },
     warn: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21, color: c.danger },
-    fault: { backgroundColor: c.raised, borderRadius: 12, padding: 12, gap: 4 },
-    faultHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    code: { fontFamily: fonts.mono, fontSize: 14, letterSpacing: 1, color: c.text },
-    pill: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 0.8 },
     technical: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 16, color: c.muted },
     foot: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 17, color: c.muted, textAlign: 'center' },
   } as const;

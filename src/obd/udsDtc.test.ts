@@ -13,6 +13,31 @@ describe('parseUdsDtcs', () => {
       expect(r.dtcs.map((d) => d.status)).toEqual([0x08, 0x2f]);
     }
   });
+  test('a long reply with headers on keeps the address and frame numbers out of the codes', () => {
+    // The real shape from a car: every frame starts with its address, then 1x (first) or 2x (next) frame numbers, padded with AA.
+    const r = parseUdsDtcs('7E8 10 0B 59 02 FF 01 71 00\r7E8 21 08 03 00 00 2F AA AA');
+    expect(r.kind).toBe('faults');
+    if (r.kind === 'faults') {
+      expect(r.dtcs.map((d) => d.raw)).toEqual(['017100', '030000']);
+      expect(r.dtcs.map((d) => d.status)).toEqual([0x08, 0x2f]);
+    }
+  });
+  test('many frames with headers on, wrapping the frame counter', () => {
+    const faults: string[] = [];
+    for (let i = 1; i <= 20; i++) faults.push(`01 ${i.toString(16).padStart(2, '0').toUpperCase()} 00 08`);
+    const bytes = ['59', '02', 'FF', ...faults.join(' ').split(' ')];
+    const total = bytes.length;
+    const lines = [`7E8 10 ${total.toString(16).padStart(2, '0').toUpperCase()} ${bytes.slice(0, 5).join(' ')}`];
+    let n = 1;
+    for (let i = 5; i < bytes.length; i += 7) {
+      const chunk = bytes.slice(i, i + 7);
+      while (chunk.length < 7) chunk.push('AA');
+      lines.push(`7E8 2${(n++ % 16).toString(16).toUpperCase()} ${chunk.join(' ')}`);
+    }
+    const r = parseUdsDtcs(lines.join('\r'));
+    expect(r.kind === 'faults' && r.dtcs.length).toBe(20);
+    expect(r.kind === 'faults' && r.dtcs.every((d) => d.raw.startsWith('01') && d.status === 8)).toBe(true);
+  });
   test('a unit with no faults gives an empty list', () => expect(parseUdsDtcs('7E8 03 59 02 FF')).toEqual({ kind: 'faults', dtcs: [] }));
   test('a refusal reports the reason', () => {
     expect(parseUdsDtcs('77D 03 7F 19 11')).toEqual({ kind: 'refused', code: 0x11 });

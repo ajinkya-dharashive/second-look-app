@@ -4,6 +4,7 @@ import { Pressable } from './Pressable';
 import { codeNote, codeTimeline } from '../obd/codeHistory';
 import { bySeverity } from '../obd/health';
 import { ScanResult } from '../obd/scanner';
+import type { SavedCheck } from '../storage/checkStore';
 import { scansFor } from '../storage/scanStore';
 import { Vehicle, vehicleLabel } from '../storage/vehicleStore';
 import { Icon } from './icons';
@@ -11,29 +12,46 @@ import { fonts, makeStyles, useTheme } from './theme';
 
 interface Props {
   history: ScanResult[];
+  /** Saved Full checks and other-computers scans. */
+  checks: SavedCheck[];
   vehicles: Vehicle[];
   onOpen: (scan: ScanResult) => void;
+  onOpenCheck: (check: SavedCheck) => void;
   onGoHome: () => void;
 }
 
-export function HistoryScreen({ history, vehicles, onOpen, onGoHome }: Props) {
+type Kind = 'all' | 'scan' | 'full' | 'modules';
+const KINDS: { id: Kind; label: string }[] = [
+  { id: 'all', label: 'Everything' },
+  { id: 'scan', label: 'Scans' },
+  { id: 'full', label: 'Full checks' },
+  { id: 'modules', label: 'Other computers' },
+];
+
+export function HistoryScreen({ history, checks, vehicles, onOpen, onOpenCheck, onGoHome }: Props) {
   const styles = useStyles();
   const { urgency } = useTheme();
   // null shows every scan; otherwise only the chosen vehicle's.
   const [filterId, setFilterId] = useState<string | null>(null);
+  const [kind, setKind] = useState<Kind>('all');
   const filter = vehicles.find((v) => v.id === filterId) ?? null;
   const shown = filter ? scansFor(history, { id: filter.id, label: vehicleLabel(filter) }) : history;
   // Codes are tracked per car, so only show them when the list is one car's scans.
   const tracks = filter || vehicles.length <= 1 ? codeTimeline(shown) : [];
+  const shownChecks = filter ? checks.filter((c) => (c.vehicleId ? c.vehicleId === filter.id : (c.vehicle ?? null) === vehicleLabel(filter))) : checks;
+  const items = [
+    ...(kind === 'all' || kind === 'scan' ? shown.map((scan) => ({ at: scan.timestamp, scan, check: null as SavedCheck | null })) : []),
+    ...shownChecks.filter((c) => kind === 'all' || kind === c.kind).map((check) => ({ at: check.timestamp, scan: null as ScanResult | null, check })),
+  ].sort((a, b) => b.at - a.at);
 
-  if (history.length === 0) {
+  if (history.length === 0 && checks.length === 0) {
     return (
       <View style={styles.empty}>
         <View style={[styles.bigBubble, { backgroundColor: urgency.Informational.bg }]}>
           <Icon name="clock" size={30} color={urgency.Informational.accent} />
         </View>
         <Text style={styles.h2}>No scans yet</Text>
-        <Text style={styles.muted}>Every scan you run is saved here.</Text>
+        <Text style={styles.muted}>Every scan and check you run is saved here.</Text>
         <Pressable style={styles.primary} onPress={onGoHome} accessibilityRole="button">
           <Text style={styles.primaryText}>Go to Home</Text>
         </Pressable>
@@ -47,8 +65,18 @@ export function HistoryScreen({ history, vehicles, onOpen, onGoHome }: Props) {
         <Text style={styles.overline}>SCAN HISTORY</Text>
         <Text style={styles.h1}>History</Text>
         <Text style={styles.muted}>
-          {shown.length} {shown.length === 1 ? 'scan' : 'scans'} · tap one for details
+          {items.length} {items.length === 1 ? 'entry' : 'entries'} · tap one for details
         </Text>
+
+        {checks.length > 0 && (
+          <View style={styles.chips}>
+            {KINDS.map((o) => (
+              <Pressable hitSlop={2} key={o.id} onPress={() => setKind(o.id)} accessibilityRole="button" accessibilityState={{ selected: kind === o.id }} style={[styles.chip, kind === o.id && styles.chipOn]}>
+                <Text style={[styles.chipText, kind === o.id && styles.chipTextOn]}>{o.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
 
         {vehicles.length > 1 && (
           <View style={styles.chips}>
@@ -84,13 +112,61 @@ export function HistoryScreen({ history, vehicles, onOpen, onGoHome }: Props) {
         )}
 
         <View style={styles.panel}>
-          {shown.length === 0 &&<Text style={styles.muted}>No scans for this vehicle yet.</Text>}
-          {shown.map((scan) => (
-            <Row key={scan.timestamp} scan={scan} onPress={() => onOpen(scan)} />
-          ))}
+          {items.length === 0 && <Text style={styles.muted}>Nothing here yet.</Text>}
+          {items.map((it) =>
+            it.scan ? (
+              <Row key={`s${it.at}`} scan={it.scan} onPress={() => onOpen(it.scan!)} />
+            ) : (
+              it.check && <CheckRow key={`${it.check.kind}${it.at}`} check={it.check} onPress={() => onOpenCheck(it.check!)} />
+            ),
+          )}
         </View>
       </View>
     </ScrollView>
+  );
+}
+
+function CheckRow({ check, onPress }: { check: SavedCheck; onPress: () => void }) {
+  const styles = useStyles();
+  const { colors, urgency } = useTheme();
+  const d = new Date(check.timestamp);
+  let title: string;
+  let bad: boolean;
+  let pill: string;
+  if (check.kind === 'full') {
+    const n = check.result.stored.length + check.result.permanent.length;
+    bad = n > 0 || !!check.result.status?.milOn;
+    title = `Full check: ${n === 0 ? 'no problems' : `${n} ${n === 1 ? 'code' : 'codes'}`}`;
+    pill = bad ? 'CHECK' : 'CLEAR';
+  } else {
+    const faults = check.result.modules.reduce((a, m) => a + (m.read.kind === 'faults' ? m.read.dtcs.length : 0), 0);
+    bad = faults > 0;
+    title = check.result.scannable ? `Other computers: ${check.result.modules.length} found` : 'Other computers: not scanned';
+    pill = faults > 0 ? `${faults} ${faults === 1 ? 'FAULT' : 'FAULTS'}` : 'CLEAR';
+  }
+  const u = bad ? urgency.Moderate : urgency.Low;
+  return (
+    <Pressable style={styles.row} onPress={onPress} accessibilityRole="button">
+      <View style={[styles.bubble, { backgroundColor: u.bg }]}>
+        <Icon name={bad ? 'warning' : 'check'} size={20} color={u.accent} />
+      </View>
+      <View style={styles.rowMain}>
+        <Text style={styles.rowTitle}>{title}</Text>
+        <Text style={styles.rowSub} numberOfLines={1}>
+          {d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })},{' '}
+          {d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        </Text>
+        {!!check.vehicle && (
+          <Text style={styles.rowSub} numberOfLines={1}>
+            {check.vehicle}
+          </Text>
+        )}
+      </View>
+      <View style={[styles.pill, { backgroundColor: u.bg }]}>
+        <Text style={[styles.pillText, { color: u.fg }]}>{pill}</Text>
+      </View>
+      <Icon name="chevron" size={16} color={colors.muted} />
+    </Pressable>
   );
 }
 

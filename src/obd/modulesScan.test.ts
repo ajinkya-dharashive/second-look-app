@@ -1,5 +1,16 @@
 import { SimulatedTransport } from '../ble/simulatedTransport';
-import { candidateIds, ModuleProgress, scanModules } from './modulesScan';
+import { candidateIds, dedupeUnits, ModuleProgress, scanModules } from './modulesScan';
+
+describe('dedupeUnits', () => {
+  const u = (requestId: string, responseId: string) => ({ requestId, responseId, positive: true });
+  test('one address cannot belong to two units: the request that fits the usual pairing is kept', () => {
+    const out = dedupeUnits([u('7E0', '7E8'), u('7E1', '7E9'), u('700', '77E'), u('703', '7E9'), u('714', '77E')]);
+    expect(out.map((x) => x.requestId)).toEqual(['7E0', '7E1', '714']);
+  });
+  test('keeps an unusual pairing when nothing else claims the address', () => {
+    expect(dedupeUnits([u('7F1', '7F9'), u('705', '7AB')]).map((x) => x.requestId)).toEqual(['7F1', '705']);
+  });
+});
 
 describe('candidateIds', () => {
   const ids = candidateIds();
