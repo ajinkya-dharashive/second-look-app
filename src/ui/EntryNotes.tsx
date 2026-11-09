@@ -23,6 +23,6 @@ const useStyles = makeStyles((t) => {
   const c = t.colors;
   return {
     box: { marginTop: 12, padding: 10, gap: 4, borderRadius: 10, backgroundColor: c.raised, borderColor: c.line, borderWidth: 1 },
-    note: { fontFamily: fonts.ui, fontSize: 11, lineHeight: 16, color: c.muted },
+    note: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 17, color: c.muted },
   };
 });

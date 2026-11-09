@@ -106,18 +106,18 @@ const useStyles = makeStyles((t) => {
   return {
     card: { backgroundColor: c.ink, borderRadius: 18, padding: 22, ...t.shadow },
     top: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: '#9ca094', marginBottom: 7 },
+    overline: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1.4, color: '#9ca094', marginBottom: 7 },
     title: { fontFamily: fonts.uiBold, fontSize: 20, letterSpacing: -0.6, color: c.onInk },
-    body: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 19, color: '#a8aca0', marginTop: 8 },
+    body: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 22, color: '#a8aca0', marginTop: 8 },
     ring: { width: 96, height: 96 },
     ringText: { position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' },
     score: { fontFamily: fonts.uiBold, fontSize: 26, letterSpacing: -1.5, color: c.onInk },
-    outOf: { fontFamily: fonts.ui, fontSize: 11, color: '#888c81' },
+    outOf: { fontFamily: fonts.ui, fontSize: 12, color: '#888c81' },
     car: { width: '100%', aspectRatio: 620 / 220, marginTop: 6 },
     bottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
     when: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1 },
-    whenText: { fontFamily: fonts.ui, fontSize: 11, color: '#888c81' },
+    whenText: { fontFamily: fonts.ui, fontSize: 12, color: '#888c81' },
     report: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6 },
-    reportText: { fontFamily: fonts.uiBold, fontSize: 11, color: c.onInk },
+    reportText: { fontFamily: fonts.uiBold, fontSize: 12, color: c.onInk },
   } as const;
 });

@@ -93,14 +93,14 @@ const useStyles = makeStyles((t) => {
   return {
     scroll: { flexGrow: 1 },
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 10 },
-    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
+    overline: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text, marginBottom: 6 },
-    empty: { fontFamily: fonts.ui, fontSize: 13, color: c.muted },
+    empty: { fontFamily: fonts.ui, fontSize: 15, color: c.muted },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 16, padding: 14 },
     main: { flex: 1, gap: 3 },
-    title: { fontFamily: fonts.uiBold, fontSize: 14, color: c.text },
-    sub: { fontFamily: fonts.ui, fontSize: 12, color: c.muted },
+    title: { fontFamily: fonts.uiBold, fontSize: 16, color: c.text },
+    sub: { fontFamily: fonts.ui, fontSize: 14, color: c.muted },
     del: { paddingVertical: 6, paddingHorizontal: 4 },
-    delText: { fontFamily: fonts.mono, fontSize: 11, color: c.danger },
+    delText: { fontFamily: fonts.mono, fontSize: 12, color: c.danger },
   };
 });

@@ -70,7 +70,7 @@ const useStyles = makeStyles((t) => {
     // Always has a background colour (clear when closed): on Android, a view that only gains its background later can lose its rounded corners.
     pill: { width: 56, height: 34, borderRadius: 14, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
     pillOn: { backgroundColor: c.lime },
-    label: { fontFamily: fonts.ui, fontSize: 11, color: INACTIVE },
+    label: { fontFamily: fonts.ui, fontSize: 12, color: INACTIVE },
     labelOn: { fontFamily: fonts.uiBold, color: c.onInk },
   } as const;
 });

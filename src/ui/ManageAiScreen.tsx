@@ -11,9 +11,9 @@ import { fonts, makeStyles, useTheme } from './theme';
 export function ManageAiScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { model, models, recommendedId, ram, phase, progress, error, download, cancel, remove, select } = useAiModel(false);
+  const { model, models, recommendedId, ram, phase, progress, error, download, cancel, load, remove, select } = useAiModel(false);
   const [chatCount, setChatCount] = useState<number | null>(null);
-  const onDevice = phase === 'downloaded' || phase === 'ready';
+  const onDevice = phase === 'downloaded' || phase === 'ready' || phase === 'broken';
 
   useEffect(() => {
     countChats().then(setChatCount);
@@ -64,7 +64,7 @@ export function ManageAiScreen() {
             <>
               <Text style={styles.name}>{model.label}</Text>
               <Text style={styles.sub}>
-                {formatSize(model.sizeBytes)} · {onDevice ? 'Downloaded' : phase === 'downloading' ? 'Downloading…' : 'Loading…'}
+                {formatSize(model.sizeBytes)} · {phase === 'broken' ? 'Downloaded, but it would not start' : onDevice ? 'Downloaded' : phase === 'downloading' ? 'Downloading…' : 'Loading…'}
               </Text>
             </>
           )}
@@ -79,6 +79,11 @@ export function ManageAiScreen() {
                 <Text style={styles.secondaryText}>Cancel</Text>
               </Pressable>
             </View>
+          )}
+          {phase === 'broken' && (
+            <Pressable onPress={load} accessibilityRole="button" style={styles.secondary}>
+              <Text style={styles.secondaryText}>Try again</Text>
+            </Pressable>
           )}
           {onDevice && (
             <>
@@ -124,22 +129,22 @@ const useStyles = makeStyles((t) => {
   return {
     scroll: { flexGrow: 1 },
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 14 },
-    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
+    overline: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text, marginBottom: 6 },
     card: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },
-    cardTitle: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.2, color: c.muted },
-    name: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
-    sub: { fontFamily: fonts.ui, fontSize: 12, color: c.muted },
+    cardTitle: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1.2, color: c.muted },
+    name: { fontFamily: fonts.uiBold, fontSize: 17, color: c.text },
+    sub: { fontFamily: fonts.ui, fontSize: 14, color: c.muted },
     track: { height: 8, borderRadius: 999, backgroundColor: c.raised, overflow: 'hidden' },
     fill: { height: 8, backgroundColor: c.lime },
     primary: { backgroundColor: c.lime, borderRadius: 999, paddingVertical: 11, alignItems: 'center' },
-    primaryText: { fontFamily: fonts.uiBold, fontSize: 13, color: c.onLime },
+    primaryText: { fontFamily: fonts.uiBold, fontSize: 15, color: c.onLime },
     secondary: { borderColor: c.line, borderWidth: 1, backgroundColor: c.raised, borderRadius: 999, paddingVertical: 11, alignItems: 'center' },
-    secondaryText: { fontFamily: fonts.mono, fontSize: 12, color: c.text },
+    secondaryText: { fontFamily: fonts.mono, fontSize: 14, color: c.text },
     danger: { borderColor: c.danger, borderWidth: 1, borderRadius: 999, paddingVertical: 11, alignItems: 'center' },
-    dangerText: { fontFamily: fonts.uiBold, fontSize: 13, color: c.danger },
+    dangerText: { fontFamily: fonts.uiBold, fontSize: 15, color: c.danger },
     disabled: { opacity: 0.4 },
-    error: { fontFamily: fonts.ui, fontSize: 12, color: c.danger },
-    note: { fontFamily: fonts.ui, fontSize: 11, color: c.muted, textAlign: 'center', marginTop: 6 },
+    error: { fontFamily: fonts.ui, fontSize: 14, color: c.danger },
+    note: { fontFamily: fonts.ui, fontSize: 12, color: c.muted, textAlign: 'center', marginTop: 6 },
   };
 });

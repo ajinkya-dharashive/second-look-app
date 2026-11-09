@@ -46,6 +46,7 @@ import { claimUnassigned, latestScan, loadHistory, saveHistory, scansUpTo, withS
 import { newVehicle, Vehicle, vehicleIdLine, vehicleLabel } from './src/storage/vehicleStore';
 import { BottomNav, Tab } from './src/ui/BottomNav';
 import { Header } from './src/ui/Header';
+import { Toast } from './src/ui/Toast';
 import { HistoryScreen } from './src/ui/HistoryScreen';
 import { ResultsScreen } from './src/ui/ResultsScreen';
 import { ScanScreen } from './src/ui/ScanScreen';
@@ -58,6 +59,7 @@ import { PrivacyScreen } from './src/ui/PrivacyScreen';
 import { BatteryScreen, VoltageRead } from './src/ui/BatteryScreen';
 import { FullCheckOutcome, FullCheckScreen } from './src/ui/FullCheckScreen';
 import { runFullCheck } from './src/obd/fullScan';
+import { withAdapter } from './src/obd/session';
 import { ModulesOutcome, ModulesScreen } from './src/ui/ModulesScreen';
 import { scanModules } from './src/obd/modulesScan';
 import { buildModulesReport } from './src/obd/modulesReport';
@@ -100,6 +102,9 @@ const ERROR_TEXT: Record<string, string> = {
   lost: 'Connection lost. Check the adapter and rescan.',
   refused: 'The car did not accept the request. Turn the ignition on with the engine off, then try again.',
   permission: 'Bluetooth permission is needed to find your adapter. Allow it in Settings, then try again.',
+  bluetooth: 'Bluetooth is turned off or not allowed for this app. Turn it on in Settings, then try again.',
+  cancelled: 'Stopped.',
+  busy: 'Another check is still using the adapter. Wait for it to finish, then try again.',
 };
 
 function confirm(title: string, message: string, confirmLabel: string, onConfirm: () => void) {
@@ -129,6 +134,21 @@ function AppContent() {
   const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const [fontsLoaded] = useFonts({ Manrope_500Medium, Manrope_700Bold, DMMono_500Medium });
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function showToast(message: string) {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast(message);
+    toastTimer.current = setTimeout(() => setToast(null), 2800);
+  }
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
+  /** Tells the owner what happened after Share: only copying and failing need a word; the share sheet speaks for itself. */
+  function announceShare(result: Awaited<ReturnType<typeof shareReport>>) {
+    if (result === 'copied') showToast('Report copied to your clipboard');
+    else if (result === 'failed') showToast("Couldn't share the report. Try again.");
+  }
   const [screen, setScreen] = useState<Screen>('scan');
   const [assistantCtx, setAssistantCtx] = useState<ChatContext>(NO_CONTEXT);
   const [assistantReturn, setAssistantReturn] = useState<Screen | null>(null);
@@ -372,41 +392,34 @@ function AppContent() {
   /** One battery voltage reading over the chosen connection, with failures turned into plain words. */
   async function readVoltage(): Promise<VoltageRead> {
     try {
-      return { volts: await readBatteryVoltage(makeTransport()) };
+      return { volts: await withAdapter(() => readBatteryVoltage(makeTransport())) };
     } catch (e) {
       return { error: e instanceof ScanError ? ERROR_TEXT[e.kind] : 'Something went wrong. Try again.' };
     }
   }
 
-  /** The Full check over the chosen connection, with failures turned into plain words. */
-  async function runFullCheckNow(onStep: Parameters<typeof runFullCheck>[2]): Promise<FullCheckOutcome> {
+  /** Runs a read over the chosen connection and turns any failure into plain words. */
+  async function outcomeOf<T>(run: (t: ObdTransport) => Promise<T>): Promise<{ result: T } | { error: string }> {
     try {
-      return { result: await runFullCheck(makeTransport(), lookupDtc, onStep) };
+      return { result: await withAdapter(() => run(makeTransport())) };
     } catch (e) {
       return { error: e instanceof ScanError ? ERROR_TEXT[e.kind] : 'Something went wrong. Try again.' };
     }
   }
 
-  /** The control unit scan over the chosen connection, with failures turned into plain words. */
-  async function runModulesScan(onProgress: Parameters<typeof scanModules>[1], signal: AbortSignal): Promise<ModulesOutcome> {
-    try {
-      return { result: await scanModules(makeTransport(), onProgress, signal) };
-    } catch (e) {
-      return { error: e instanceof ScanError ? ERROR_TEXT[e.kind] : 'Something went wrong. Try again.' };
-    }
+  const runFullCheckNow = (onStep: Parameters<typeof runFullCheck>[2], leave: AbortSignal): Promise<FullCheckOutcome> =>
+    outcomeOf((t) => runFullCheck(t, lookupDtc, onStep, leave));
+
+  const runModulesScan = (onProgress: Parameters<typeof scanModules>[1], signal: AbortSignal, leave: AbortSignal): Promise<ModulesOutcome> =>
+    outcomeOf((t) => scanModules(t, onProgress, signal, leave));
+
+  async function shareText(text: string) {
+    announceShare(await shareReport(text));
   }
 
-  async function shareModules(r: Parameters<typeof buildModulesReport>[0]) {
-    const result = await shareReport(buildModulesReport(r, active ? vehicleLabel(active) : null));
-    if (result === 'copied') Alert.alert('Report copied', 'The report is on your clipboard.');
-    else if (result === 'failed') Alert.alert("Couldn't share the report", 'Try again.');
-  }
+  const shareModules = (r: Parameters<typeof buildModulesReport>[0]) => shareText(buildModulesReport(r, active ? vehicleLabel(active) : null));
 
-  async function shareFullCheck(r: Parameters<typeof buildFullReport>[0]) {
-    const result = await shareReport(buildFullReport(r, active ? vehicleLabel(active) : null));
-    if (result === 'copied') Alert.alert('Report copied', 'The report is on your clipboard.');
-    else if (result === 'failed') Alert.alert("Couldn't share the report", 'Try again.');
-  }
+  const shareFullCheck = (r: Parameters<typeof buildFullReport>[0]) => shareText(buildFullReport(r, active ? vehicleLabel(active) : null));
 
   function deleteVehicle(v: Vehicle) {
     confirm('Delete this vehicle?', 'Its saved details, service log, documents and reminders are removed. Past scans stay in History.', 'Delete', () => {
@@ -469,8 +482,7 @@ function AppContent() {
       log: getLog(),
     });
     const result = await shareReport(text);
-    if (result === 'copied') Alert.alert('Report copied', 'The report is on your clipboard.');
-    else if (result === 'failed') Alert.alert("Couldn't share the report", 'Try again.');
+    announceShare(result);
   }
 
   async function start(transport: ObdTransport = makeTransport()) {
@@ -478,7 +490,7 @@ function AppContent() {
     setScanning(true);
     try {
       const scan: ScanResult = {
-        ...(await runScan(transport, setStatus, active?.make)),
+        ...(await withAdapter(() => runScan(transport, setStatus, active?.make))),
         vehicle: active ? vehicleLabel(active) : null,
         vehicleId: active?.id,
       };
@@ -533,7 +545,7 @@ function AppContent() {
       try {
         // Same transport for the rescan, so the simulated car stays cleared.
         const t = makeTransport();
-        await clearCodes(t);
+        await withAdapter(() => clearCodes(t));
         await start(t);
       } catch {
         openDetail(null, ERROR_TEXT.lost, 'scan');
@@ -746,6 +758,7 @@ function AppContent() {
         }}
         onClose={() => setPickerOpen(false)}
       />
+      <Toast message={toast} />
       <BottomNav
         active={isPage ? backTo : (screen as Tab)}
         onChange={(t) => {

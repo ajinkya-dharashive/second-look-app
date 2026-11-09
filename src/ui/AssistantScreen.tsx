@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, ScrollView, Text, TextInput, View } from 'react-native';
 import { Pressable } from './Pressable';
-import { baseChatId, newChatId } from '../ai/chatHistory';
+import { baseChatId, GENERAL_CHAT_ID, newChatId } from '../ai/chatHistory';
+import { openChatId, rememberOpenChat } from '../ai/chatSession';
 import { listChats, loadChat, saveChat } from '../ai/chatStore';
 import { ask, isOnTopic, stop } from '../ai/llm';
 import { formatSize } from '../ai/models';
@@ -27,7 +28,7 @@ interface Props {
 export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChats }: Props) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { model, models, recommendedId, ram, phase, progress, error: modelError, download, cancel, select } = useAiModel(true);
+  const { model, models, recommendedId, ram, phase, progress, error: modelError, download, cancel, load, remove, select } = useAiModel(true);
   const [chatError, setChatError] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
@@ -49,12 +50,23 @@ export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChat
     };
   }, []);
 
-  // Reopen the chosen conversation, else the latest one for this scan or code, else start a new one.
+  // Reopen the chosen conversation. The general chat comes back as it was while the app is running, but starts
+  // empty on a fresh launch. A scan's or code's chat reopens its latest conversation. Otherwise start a new one.
   // The starter question is only prefilled for a new conversation.
   useEffect(() => {
     let cancelled = false;
     async function open() {
-      if (resumeId) return { id: resumeId, saved: await loadChat(resumeId) };
+      if (resumeId) {
+        rememberOpenChat(baseId, resumeId);
+        return { id: resumeId, saved: await loadChat(resumeId) };
+      }
+      if (baseId === GENERAL_CHAT_ID) {
+        const open = openChatId(baseId);
+        if (open) return { id: open, saved: await loadChat(open) };
+        const fresh = newChatId(baseId);
+        rememberOpenChat(baseId, fresh);
+        return { id: fresh, saved: [] };
+      }
       const latest = (await listChats()).find((c) => baseChatId(c.id) === baseId);
       return latest ? { id: latest.id, saved: latest.messages } : { id: newChatId(baseId), saved: [] };
     }
@@ -76,7 +88,9 @@ export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChat
     setMessages([]);
     setChatError(null);
     setDraft(starter ?? '');
-    setChatId(newChatId(baseId));
+    const fresh = newChatId(baseId);
+    rememberOpenChat(baseId, fresh);
+    setChatId(fresh);
   }
 
   async function send() {
@@ -158,7 +172,9 @@ export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChat
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>{phase === 'idle' ? 'Choose an AI model' : model.label}</Text>
                 <Text style={styles.cardSub}>
-                  {phase === 'idle'
+                  {phase === 'broken'
+                    ? 'The model is on this phone but would not start. Close other apps and try again, or delete it and download it afresh.'
+                    : phase === 'idle'
                     ? 'It runs on this phone with no internet after a one-time download, so use Wi-Fi. Only one model is kept; you can swap it later in Manage AI.'
                     : `Runs on this phone with no internet after a one-time ${formatSize(model.sizeBytes)} download. Use Wi-Fi.`}
                 </Text>
@@ -180,6 +196,16 @@ export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChat
                     <Text style={styles.cardSub}>{Math.round(progress * 100)}%</Text>
                     <Pressable onPress={cancel} accessibilityRole="button" style={styles.secondary}>
                       <Text style={styles.secondaryText}>Cancel</Text>
+                    </Pressable>
+                  </View>
+                )}
+                {phase === 'broken' && (
+                  <View style={{ gap: 8 }}>
+                    <Pressable onPress={load} accessibilityRole="button" style={styles.primary}>
+                      <Text style={styles.primaryText}>Try again</Text>
+                    </Pressable>
+                    <Pressable onPress={() => void remove()} accessibilityRole="button" style={styles.secondary}>
+                      <Text style={styles.secondaryText}>Delete the model</Text>
                     </Pressable>
                   </View>
                 )}
@@ -263,7 +289,7 @@ const useStyles = makeStyles((t) => {
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, paddingTop: 16, gap: 12 },
     header: { backgroundColor: c.paper, borderBottomColor: c.line, borderBottomWidth: 1 },
     headerInner: { width: '100%', maxWidth: 520, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 14, paddingBottom: 12, gap: 6 },
-    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
+    overline: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 28, letterSpacing: -1, color: c.text },
     titleRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
     chatsBtn: { borderColor: c.line, borderWidth: 1, backgroundColor: c.raised, borderRadius: 22, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
@@ -272,25 +298,25 @@ const useStyles = makeStyles((t) => {
     sendOff: { opacity: 0.4 },
     newBtn: { width: 44, height: 44, borderRadius: 22, borderColor: c.line, borderWidth: 1, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
     newBtnText: { fontFamily: fonts.uiBold, fontSize: 22, lineHeight: 24, color: c.text },
-    caveat: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18, color: c.muted },
+    caveat: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21, color: c.muted },
     card: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 16, padding: 14, gap: 12 },
-    cardTitle: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
-    cardSub: { fontFamily: fonts.ui, fontSize: 12, color: c.muted },
+    cardTitle: { fontFamily: fonts.uiBold, fontSize: 17, color: c.text },
+    cardSub: { fontFamily: fonts.ui, fontSize: 14, color: c.muted },
     inline: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     track: { height: 8, borderRadius: 999, backgroundColor: c.raised, overflow: 'hidden' },
     fill: { height: 8, backgroundColor: c.lime },
     primary: { backgroundColor: c.lime, borderRadius: 999, minHeight: 44, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
-    primaryText: { fontFamily: fonts.uiBold, fontSize: 13, color: c.onLime },
+    primaryText: { fontFamily: fonts.uiBold, fontSize: 15, color: c.onLime },
     secondary: { borderColor: c.line, borderWidth: 1, backgroundColor: c.raised, borderRadius: 999, minHeight: 44, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
-    secondaryText: { fontFamily: fonts.mono, fontSize: 12, color: c.text },
-    error: { fontFamily: fonts.ui, fontSize: 12, color: c.danger },
+    secondaryText: { fontFamily: fonts.mono, fontSize: 14, color: c.text },
+    error: { fontFamily: fonts.ui, fontSize: 14, color: c.danger },
     bubble: { maxWidth: '88%', borderRadius: 16, padding: 12 },
     user: { alignSelf: 'flex-end', backgroundColor: c.lime },
     bot: { alignSelf: 'flex-start', backgroundColor: c.surface, borderColor: c.line, borderWidth: 1 },
-    userText: { fontFamily: fonts.ui, fontSize: 14, color: c.onLime },
-    botText: { fontFamily: fonts.ui, fontSize: 14, color: c.text },
-    link: { fontFamily: fonts.mono, fontSize: 11, color: c.muted, textAlign: 'center', marginTop: 10 },
+    userText: { fontFamily: fonts.ui, fontSize: 16, color: c.onLime },
+    botText: { fontFamily: fonts.ui, fontSize: 16, color: c.text },
+    link: { fontFamily: fonts.mono, fontSize: 12, color: c.muted, textAlign: 'center', marginTop: 10 },
     composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 12, borderTopColor: c.line, borderTopWidth: 1, backgroundColor: c.paper },
-    input: { flex: 1, fontFamily: fonts.ui, fontSize: 15, color: c.text, backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 22, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, minHeight: 44, maxHeight: 128, lineHeight: 20, textAlignVertical: 'center' },
+    input: { flex: 1, fontFamily: fonts.ui, fontSize: 17, color: c.text, backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 22, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, minHeight: 44, maxHeight: 128, lineHeight: 23, textAlignVertical: 'center' },
   };
 });

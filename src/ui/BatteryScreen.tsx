@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
 import { BatteryLevel, batteryVerdict, EMPTY_READINGS } from '../obd/battery';
@@ -33,8 +33,12 @@ export function BatteryScreen({ ready, onRead, onGoHome }: Props) {
   const [busy, setBusy] = useState<StepKey | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const verdict = batteryVerdict(readings);
+  // Set at once, before the screen redraws, so two quick taps on different steps cannot both start a reading.
+  const reading = useRef(false);
 
   async function read(key: StepKey) {
+    if (reading.current) return;
+    reading.current = true;
     setBusy(key);
     setNote(null);
     try {
@@ -43,6 +47,7 @@ export function BatteryScreen({ ready, onRead, onGoHome }: Props) {
       else if (result.volts === null) setNote("Your adapter doesn't report battery voltage, so this check can't run with it.");
       else setReadings((r) => ({ ...r, [key]: result.volts }));
     } finally {
+      reading.current = false;
       setBusy(null);
     }
   }
@@ -114,22 +119,22 @@ const useStyles = makeStyles((t) => {
   return {
     scroll: { flexGrow: 1 },
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 14 },
-    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
+    overline: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text },
-    muted: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18, color: c.muted },
+    muted: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21, color: c.muted },
     card: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 18, padding: 16, gap: 10, ...t.shadow },
     stepHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    stepTitle: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
-    volts: { fontFamily: fonts.mono, fontSize: 16, color: c.text },
+    stepTitle: { fontFamily: fonts.uiBold, fontSize: 17, color: c.text },
+    volts: { fontFamily: fonts.mono, fontSize: 17, color: c.text },
     read: { backgroundColor: c.ink, borderRadius: 11, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
-    readText: { fontFamily: fonts.uiBold, fontSize: 14, color: c.lime },
+    readText: { fontFamily: fonts.uiBold, fontSize: 16, color: c.lime },
     off: { opacity: 0.4 },
     outlined: { borderColor: c.line, borderWidth: 1, borderRadius: 11, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
-    outlinedText: { fontFamily: fonts.uiBold, fontSize: 13, color: c.text },
-    warn: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18, color: c.danger },
+    outlinedText: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
+    warn: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21, color: c.danger },
     verdict: { borderRadius: 16, padding: 16, gap: 6 },
-    verdictHead: { fontFamily: fonts.uiBold, fontSize: 17, letterSpacing: -0.4 },
-    verdictBody: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18 },
-    foot: { fontFamily: fonts.ui, fontSize: 11, color: c.muted, textAlign: 'center' },
+    verdictHead: { fontFamily: fonts.uiBold, fontSize: 18, letterSpacing: -0.4 },
+    verdictBody: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21 },
+    foot: { fontFamily: fonts.ui, fontSize: 12, color: c.muted, textAlign: 'center' },
   } as const;
 });

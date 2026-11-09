@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
 import { readinessSummary, responderName, responderStandardName, TRIM_WARN } from '../obd/fullCheck';
@@ -13,8 +13,8 @@ export type FullCheckOutcome = { result: FullCheckResult } | { error: string };
 interface Props {
   /** True when an adapter (or the simulator) is chosen on Home. */
   ready: boolean;
-  /** Runs the check and reports each step as it starts. */
-  onRun: (onStep: (s: FullStepId) => void) => Promise<FullCheckOutcome>;
+  /** Runs the check and reports each step as it starts. `leave` fires when the owner leaves the screen. */
+  onRun: (onStep: (s: FullStepId) => void, leave: AbortSignal) => Promise<FullCheckOutcome>;
   onShare: (r: FullCheckResult) => void;
   onGoHome: () => void;
 }
@@ -28,11 +28,21 @@ export function FullCheckScreen({ ready, onRun, onShare, onGoHome }: Props) {
   const [result, setResult] = useState<FullCheckResult | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
+  // Leaving the screen stops the check, so it lets go of the adapter and nothing else is blocked.
+  const leave = useRef(new AbortController());
+  useEffect(() => {
+    // A fresh one per mount, so a remount (such as React's development double run) is not left stopped.
+    const controller = new AbortController();
+    leave.current = controller;
+    return () => controller.abort();
+  }, []);
+
   async function run() {
     setRunning(true);
     setNote(null);
     setStep('connect');
-    const outcome = await onRun(setStep);
+    const outcome = await onRun((s) => !leave.current.signal.aborted && setStep(s), leave.current.signal);
+    if (leave.current.signal.aborted) return;
     setRunning(false);
     setStep(null);
     if ('error' in outcome) setNote(outcome.error);
@@ -183,24 +193,24 @@ const useStyles = makeStyles((t) => {
     scroll: { flexGrow: 1 },
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 14 },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text },
-    muted: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18, color: c.muted },
-    body: { fontFamily: fonts.ui, fontSize: 13, lineHeight: 19, color: c.text },
+    muted: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21, color: c.muted },
+    body: { fontFamily: fonts.ui, fontSize: 15, lineHeight: 22, color: c.text },
     card: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 18, padding: 16, gap: 8, ...t.shadow },
-    cardTitle: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
+    cardTitle: { fontFamily: fonts.uiBold, fontSize: 17, color: c.text },
     primary: { backgroundColor: c.ink, borderRadius: 11, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-    primaryText: { fontFamily: fonts.uiBold, fontSize: 14, color: c.lime },
+    primaryText: { fontFamily: fonts.uiBold, fontSize: 16, color: c.lime },
     outlined: { borderColor: c.line, borderWidth: 1, borderRadius: 11, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-    outlinedText: { fontFamily: fonts.uiBold, fontSize: 13, color: c.text },
+    outlinedText: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
     off: { opacity: 0.4 },
     inline: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    warn: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18, color: c.danger },
+    warn: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21, color: c.danger },
     summary: { borderRadius: 16, padding: 16, gap: 6 },
-    summaryHead: { fontFamily: fonts.uiBold, fontSize: 17, letterSpacing: -0.4 },
-    summaryBody: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18 },
+    summaryHead: { fontFamily: fonts.uiBold, fontSize: 18, letterSpacing: -0.4 },
+    summaryBody: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21 },
     line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 8 },
-    value: { fontFamily: fonts.mono, fontSize: 12, color: c.text, textAlign: 'right', flexShrink: 1 },
+    value: { fontFamily: fonts.mono, fontSize: 14, color: c.text, textAlign: 'right', flexShrink: 1 },
     codeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: c.raised, borderRadius: 12, padding: 12 },
-    code: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1, color: t.urgency.Moderate.fg },
-    foot: { fontFamily: fonts.ui, fontSize: 11, color: c.muted, textAlign: 'center' },
+    code: { fontFamily: fonts.mono, fontSize: 14, letterSpacing: 1, color: t.urgency.Moderate.fg },
+    foot: { fontFamily: fonts.ui, fontSize: 12, color: c.muted, textAlign: 'center' },
   } as const;
 });

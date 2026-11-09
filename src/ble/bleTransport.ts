@@ -20,6 +20,14 @@ export class BlePermissionError extends Error {
   }
 }
 
+/** Bluetooth is switched off, refused for this app, or missing on the phone. */
+export class BleStateError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BleStateError';
+  }
+}
+
 let manager: BleManager | null = null;
 const ble = () => (manager ??= new BleManager());
 
@@ -30,21 +38,25 @@ const ble = () => (manager ??= new BleManager());
 async function waitUntilPoweredOn(timeoutMs = 5000): Promise<void> {
   const m = ble();
   await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      sub.remove();
-      reject(new Error('Bluetooth did not become ready'));
-    }, timeoutMs);
-    const sub = m.onStateChange((state) => {
-      if (state === State.PoweredOn) {
-        clearTimeout(timer);
-        sub.remove();
-        resolve();
-      } else if (state === State.PoweredOff || state === State.Unauthorized || state === State.Unsupported) {
-        clearTimeout(timer);
-        sub.remove();
-        reject(new Error(`Bluetooth is ${state === State.PoweredOff ? 'turned off' : state === State.Unauthorized ? 'not allowed for this app' : 'not supported on this device'}`));
+    // Declared first: the library may report the current state before onStateChange returns.
+    let sub: Subscription | null = null;
+    let done = false;
+    const finish = (error?: Error) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      sub?.remove();
+      if (error) reject(error);
+      else resolve();
+    };
+    const timer = setTimeout(() => finish(new Error('Bluetooth did not become ready')), timeoutMs);
+    sub = m.onStateChange((state) => {
+      if (state === State.PoweredOn) finish();
+      else if (state === State.PoweredOff || state === State.Unauthorized || state === State.Unsupported) {
+        finish(new BleStateError(`Bluetooth is ${state === State.PoweredOff ? 'turned off' : state === State.Unauthorized ? 'not allowed for this app' : 'not supported on this device'}`));
       }
     }, true);
+    if (done) sub.remove();
   });
 }
 

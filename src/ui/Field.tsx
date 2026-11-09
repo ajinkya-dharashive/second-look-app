@@ -42,11 +42,11 @@ const useStyles = makeStyles((t) => {
   const c = t.colors;
   return {
     field: { gap: 6 },
-    label: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.2, color: c.muted },
+    label: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1.2, color: c.muted },
     star: { color: c.danger },
     input: {
       fontFamily: fonts.ui,
-      fontSize: 15,
+      fontSize: 17,
       color: c.text,
       backgroundColor: c.raised,
       borderRadius: 11,
@@ -58,7 +58,7 @@ const useStyles = makeStyles((t) => {
     inputWithRight: { paddingRight: 48 },
     right: { position: 'absolute', right: 4, top: 0, bottom: 0, justifyContent: 'center' },
     inputError: { borderColor: c.danger },
-    error: { fontFamily: fonts.ui, fontSize: 11, color: c.danger },
-    hint: { fontFamily: fonts.ui, fontSize: 11, color: c.muted },
+    error: { fontFamily: fonts.ui, fontSize: 12, color: c.danger },
+    hint: { fontFamily: fonts.ui, fontSize: 12, color: c.muted },
   } as const;
 });

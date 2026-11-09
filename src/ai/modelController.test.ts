@@ -82,11 +82,25 @@ test('deleting the model frees the choice again', async () => {
   select('gemma-3-1b');
 });
 
-test('a failed load goes back to idle with the reason', async () => {
+test('a failed load keeps the file and says why, so Download is not offered again', async () => {
   await remove();
   mockLoad.mockRejectedValue(new Error('out of memory'));
   await load();
-  expect(getState()).toMatchObject({ phase: 'idle', error: 'out of memory' });
+  expect(getState()).toMatchObject({ phase: 'broken', error: 'out of memory' });
+  mockLoad.mockResolvedValue(undefined);
+  await load(); // Try again
+  expect(getState()).toMatchObject({ phase: 'ready', error: null });
+});
+
+test('a delete that fails leaves the model and shows the reason', async () => {
+  mockDelete.mockImplementationOnce(() => {
+    throw new Error('file is busy');
+  });
+  await remove();
+  expect(getState().phase).toBe('ready');
+  expect(getState().error).toBe('file is busy');
+  await remove();
+  expect(getState()).toMatchObject({ phase: 'idle', error: null });
 });
 
 test('cancelling stops a download without an error message', async () => {

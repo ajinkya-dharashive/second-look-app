@@ -1,10 +1,11 @@
-import { ObdTransport, TransportError } from '../ble/transport';
+import { ObdTransport } from '../ble/transport';
 import type { DtcEntry } from '../dtc/dtcDatabase';
 import { log } from '../log/logger';
 import { decodeLive, LIVE_PIDS, MonitorStatus, parseCalibrationId, parseMonitorStatus, parseResponders, parseSupportedPids, parseVin, pidHex } from './fullCheck';
 import { EXTRA_TIMEOUT_MS, FreezeFrame, readFreezeFrame } from './freezeRead';
 import { isAdapterError, parseAdapterVoltage, parseDtcs } from './obdParser';
 import { ScanError } from './scanError';
+import { asScanError, connectAdapter, initAdapterOnce, makeAsk } from './session';
 
 export type FullStepId = 'connect' | 'supported' | 'readiness' | 'codes' | 'live' | 'info' | 'units';
 
@@ -45,7 +46,6 @@ export interface FullCheckResult {
   batteryVolts: number | null;
 }
 
-const INIT_COMMANDS = ['ATZ', 'ATE0', 'ATL0', 'ATSP0'];
 // The first request to the car can take a while, because the adapter is still finding the car's protocol.
 const FIRST_REQUEST_MS = 8000;
 // Vehicle information arrives over several messages.
@@ -62,35 +62,17 @@ export async function runFullCheck(
   t: ObdTransport,
   lookup: (code: string) => DtcEntry,
   onStep: (step: FullStepId) => void = () => {},
+  /** Fires when the owner leaves the screen: the check stops and lets go of the adapter. */
+  leave?: AbortSignal,
 ): Promise<FullCheckResult> {
   try {
     log('scan', 'full check started');
     onStep('connect');
-    try {
-      await t.connect();
-    } catch (e) {
-      log('scan', `full check connect error: ${(e as Error).name}: ${(e as Error).message}`);
-      if (e instanceof Error && e.name === 'BlePermissionError') throw new ScanError('permission', 'Bluetooth permission denied');
-      throw new ScanError('connect', 'Device not found');
-    }
-    for (const cmd of INIT_COMMANDS) {
-      const reply = await t.send(cmd);
-      if (cmd !== 'ATZ' && !reply.toUpperCase().includes('OK')) throw new ScanError('init', 'Adapter did not respond');
-    }
+    await connectAdapter(t, 'full check');
+    await initAdapterOnce(t);
 
     // After three requests in a row go unanswered, the link is treated as lost.
-    let misses = 0;
-    const ask = async (cmd: string, timeout = EXTRA_TIMEOUT_MS): Promise<string> => {
-      try {
-        const reply = await t.send(cmd, timeout);
-        misses = 0;
-        return reply;
-      } catch (e) {
-        if (!(e instanceof TransportError)) throw e;
-        if (++misses >= 3) throw new ScanError('lost', e.message);
-        return '';
-      }
-    };
+    const ask = makeAsk(t, 3, EXTRA_TIMEOUT_MS, leave);
 
     onStep('supported');
     const first = await ask('0100', FIRST_REQUEST_MS);
@@ -140,9 +122,7 @@ export async function runFullCheck(
     return { timestamp: Date.now(), vin, calibrationId, supported, status, stored, pending, permanent, freeze, live, responders, batteryVolts };
   } catch (e) {
     log('scan', `full check failed: ${(e as Error).name}: ${(e as Error).message}`);
-    if (e instanceof ScanError) throw e;
-    if (e instanceof TransportError) throw new ScanError('lost', e.message);
-    throw e;
+    throw asScanError(e);
   } finally {
     await t.disconnect().catch(() => {});
   }

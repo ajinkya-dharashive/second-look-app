@@ -175,7 +175,7 @@ function MenuRow({ icon, title, sub, onPress }: { icon: IconName; title: string;
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.rowTitle}>{title}</Text>
-        <Text style={styles.rowSub} numberOfLines={2}>
+        <Text style={styles.rowSub}>
           {sub}
         </Text>
       </View>
@@ -189,23 +189,23 @@ const useStyles = makeStyles((t) => {
   return {
     scroll: { flexGrow: 1 },
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 14 },
-    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
+    overline: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text, marginBottom: 6 },
 
-    sectionLabel: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.2, color: c.muted, marginTop: 6 },
+    sectionLabel: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1.2, color: c.muted, marginTop: 6 },
     group: { gap: 10 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 16, padding: 14 },
     rowIcon: { width: 44, height: 44, borderRadius: 11, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
-    rowTitle: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
-    rowSub: { fontFamily: fonts.ui, fontSize: 12, color: c.muted, marginTop: 2 },
+    rowTitle: { fontFamily: fonts.uiBold, fontSize: 17, color: c.text },
+    rowSub: { fontFamily: fonts.ui, fontSize: 14, color: c.muted, marginTop: 2 },
 
     appearance: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 16, padding: 14, gap: 12 },
     chips: { flexDirection: 'row', gap: 8 },
     chip: { flex: 1, alignItems: 'center', borderWidth: 1, borderColor: c.line, backgroundColor: c.raised, borderRadius: 999, paddingVertical: 9, minHeight: 44, justifyContent: 'center' },
     chipOn: { backgroundColor: c.lime, borderColor: c.lime },
-    chipText: { fontFamily: fonts.mono, fontSize: 11, color: c.text },
+    chipText: { fontFamily: fonts.mono, fontSize: 12, color: c.text },
     chipTextOn: { color: c.onLime },
 
-    note: { fontFamily: fonts.ui, fontSize: 11, color: c.muted, textAlign: 'center', marginTop: 6 },
+    note: { fontFamily: fonts.ui, fontSize: 12, color: c.muted, textAlign: 'center', marginTop: 6 },
   };
 });

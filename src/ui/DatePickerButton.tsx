@@ -88,8 +88,8 @@ const useStyles = makeStyles((t) => {
     sheet: { backgroundColor: c.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: 34, gap: 12 },
     actions: { flexDirection: 'row', gap: 12 },
     cancel: { flex: 1, borderColor: c.line, borderWidth: 1, borderRadius: 11, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-    cancelText: { fontFamily: fonts.uiBold, fontSize: 14, color: c.text },
+    cancelText: { fontFamily: fonts.uiBold, fontSize: 16, color: c.text },
     done: { flex: 1, backgroundColor: c.ink, borderRadius: 11, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-    doneText: { fontFamily: fonts.uiBold, fontSize: 14, color: c.lime },
+    doneText: { fontFamily: fonts.uiBold, fontSize: 16, color: c.lime },
   } as const;
 });

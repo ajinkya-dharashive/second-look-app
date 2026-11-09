@@ -45,6 +45,7 @@ test('can be stopped part way and keeps what it found', async () => {
     stop.signal,
   );
   expect(r.cancelled).toBe(true);
+  expect(r.probed).toBe(10); // not the whole list
   expect(r.modules.map((m) => m.requestId)).toContain('7E0');
 });
 
@@ -57,4 +58,20 @@ test('a link that drops part way is reported as lost', async () => {
     return send(command);
   };
   await expect(scanModules(t)).rejects.toMatchObject({ name: 'ScanError', kind: 'lost' });
+});
+
+test('leaving the screen stops it at once, lets go of the adapter and reports it as stopped', async () => {
+  const t = new SimulatedTransport('twoCodes', 0);
+  const leave = new AbortController();
+  const disconnect = jest.spyOn(t, 'disconnect');
+  const run = scanModules(
+    t,
+    (p) => {
+      if (p.probed === 5) leave.abort();
+    },
+    undefined,
+    leave.signal,
+  );
+  await expect(run).rejects.toMatchObject({ name: 'ScanError', kind: 'cancelled' });
+  expect(disconnect).toHaveBeenCalled();
 });

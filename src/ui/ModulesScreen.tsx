@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
 import type { DtcEntry } from '../dtc/dtcDatabase';
@@ -13,7 +13,8 @@ export type ModulesOutcome = { result: ModulesResult } | { error: string };
 interface Props {
   /** True when an adapter (or the simulator) is chosen on Home. */
   ready: boolean;
-  onRun: (onProgress: (p: ModuleProgress) => void, signal: AbortSignal) => Promise<ModulesOutcome>;
+  /** `signal` is the Stop button (keep what was found); `leave` fires when the owner leaves the screen. */
+  onRun: (onProgress: (p: ModuleProgress) => void, signal: AbortSignal, leave: AbortSignal) => Promise<ModulesOutcome>;
   onShare: (r: ModulesResult) => void;
   /** Looks a code up in the app's own list. */
   lookup: (code: string) => DtcEntry;
@@ -30,12 +31,22 @@ export function ModulesScreen({ ready, onRun, onShare, lookup, onGoHome }: Props
   const [note, setNote] = useState<string | null>(null);
   const stop = useRef<AbortController | null>(null);
 
+  // Leaving the screen stops the scan and lets go of the adapter, so nothing else is blocked.
+  const leave = useRef(new AbortController());
+  useEffect(() => {
+    // A fresh one per mount, so a remount (such as React's development double run) is not left stopped.
+    const controller = new AbortController();
+    leave.current = controller;
+    return () => controller.abort();
+  }, []);
+
   async function run() {
     stop.current = new AbortController();
     setRunning(true);
     setNote(null);
     setProgress({ probed: 0, total: 1, found: 0 });
-    const outcome = await onRun(setProgress, stop.current.signal);
+    const outcome = await onRun((p) => !leave.current.signal.aborted && setProgress(p), stop.current.signal, leave.current.signal);
+    if (leave.current.signal.aborted) return;
     setRunning(false);
     setProgress(null);
     if ('error' in outcome) setNote(outcome.error);
@@ -149,25 +160,25 @@ const useStyles = makeStyles((t) => {
   return {
     scroll: { flexGrow: 1 },
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 14 },
-    beta: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
+    beta: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text },
-    muted: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18, color: c.muted },
-    body: { fontFamily: fonts.ui, fontSize: 13, lineHeight: 19, color: c.text },
+    muted: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21, color: c.muted },
+    body: { fontFamily: fonts.ui, fontSize: 15, lineHeight: 22, color: c.text },
     card: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 18, padding: 16, gap: 8, ...t.shadow },
-    cardTitle: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
+    cardTitle: { fontFamily: fonts.uiBold, fontSize: 17, color: c.text },
     primary: { backgroundColor: c.ink, borderRadius: 11, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-    primaryText: { fontFamily: fonts.uiBold, fontSize: 14, color: c.lime },
+    primaryText: { fontFamily: fonts.uiBold, fontSize: 16, color: c.lime },
     outlined: { borderColor: c.line, borderWidth: 1, borderRadius: 11, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-    outlinedText: { fontFamily: fonts.uiBold, fontSize: 13, color: c.text },
+    outlinedText: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
     off: { opacity: 0.4 },
     track: { height: 8, borderRadius: 999, backgroundColor: c.raised, overflow: 'hidden' },
     fill: { height: 8, backgroundColor: c.lime },
-    warn: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18, color: c.danger },
+    warn: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21, color: c.danger },
     fault: { backgroundColor: c.raised, borderRadius: 12, padding: 12, gap: 4 },
     faultHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    code: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1, color: c.text },
-    pill: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.8 },
-    technical: { fontFamily: fonts.ui, fontSize: 11, lineHeight: 15, color: c.muted },
-    foot: { fontFamily: fonts.ui, fontSize: 11, lineHeight: 16, color: c.muted, textAlign: 'center' },
+    code: { fontFamily: fonts.mono, fontSize: 14, letterSpacing: 1, color: c.text },
+    pill: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 0.8 },
+    technical: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 16, color: c.muted },
+    foot: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 17, color: c.muted, textAlign: 'center' },
   } as const;
 });

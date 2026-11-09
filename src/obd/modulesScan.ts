@@ -1,7 +1,8 @@
-import { ObdTransport, TransportError } from '../ble/transport';
+import { ObdTransport } from '../ble/transport';
 import { log } from '../log/logger';
 import { isAdapterError } from './obdParser';
 import { ScanError } from './scanError';
+import { asScanError, connectAdapter, initAdapterOnce, makeAsk } from './session';
 import { parseUdsDtcs, parseUnitReply, UdsReadResult } from './udsDtc';
 
 export interface ModuleFound {
@@ -31,8 +32,6 @@ export interface ModuleProgress {
   found: number;
 }
 
-const INIT_COMMANDS = ['ATZ', 'ATE0', 'ATL0', 'ATSP0'];
-
 /** The request addresses to try: 7E0 to 7E7 first (the usual engine and transmission), then the rest of 700 to 7FF. */
 export function candidateIds(): string[] {
   const skip = new Set([0x7df, ...Array.from({ length: 8 }, (_, i) => 0x7e8 + i)]);
@@ -49,33 +48,17 @@ export function candidateIds(): string[] {
 export async function scanModules(
   t: ObdTransport,
   onProgress: (p: ModuleProgress) => void = () => {},
+  /** Stops looking and shows what was found so far. */
   signal?: AbortSignal,
+  /** Fires when the owner leaves the screen: everything stops and the adapter is let go. */
+  leave?: AbortSignal,
 ): Promise<ModulesResult> {
   try {
     log('scan', 'module scan started');
-    try {
-      await t.connect();
-    } catch (e) {
-      if (e instanceof Error && e.name === 'BlePermissionError') throw new ScanError('permission', 'Bluetooth permission denied');
-      throw new ScanError('connect', 'Device not found');
-    }
-    for (const cmd of INIT_COMMANDS) {
-      const reply = await t.send(cmd);
-      if (cmd !== 'ATZ' && !reply.toUpperCase().includes('OK')) throw new ScanError('init', 'Adapter did not respond');
-    }
+    await connectAdapter(t, 'module scan');
+    await initAdapterOnce(t);
 
-    let misses = 0;
-    const ask = async (cmd: string, timeout = 1500): Promise<string> => {
-      try {
-        const reply = await t.send(cmd, timeout);
-        misses = 0;
-        return reply;
-      } catch (e) {
-        if (!(e instanceof TransportError)) throw e;
-        if (++misses >= 5) throw new ScanError('lost', e.message);
-        return '';
-      }
-    };
+    const ask = makeAsk(t, 5, 1500, leave);
 
     // The first request makes the adapter find the car's protocol.
     const first = await ask('0100', 8000);
@@ -95,6 +78,7 @@ export async function scanModules(
     await ask('ATST32');
 
     const ids = candidateIds();
+    let probed = 0;
     const found: { requestId: string; responseId: string; positive: boolean }[] = [];
     let cancelled = false;
     for (let i = 0; i < ids.length; i++) {
@@ -108,6 +92,7 @@ export async function scanModules(
         found.push({ requestId: ids[i], responseId: reply.responseId, positive: reply.positive });
         log('scan', `module scan: unit at ${ids[i]} answers from ${reply.responseId}`);
       }
+      probed = i + 1;
       onProgress({ probed: i + 1, total: ids.length, found: found.length });
     }
 
@@ -121,12 +106,10 @@ export async function scanModules(
       modules.push({ ...f, read });
       await ask('ATCRA');
     }
-    return { timestamp: Date.now(), protocol, scannable: true, probed: Math.min(ids.length, found.length === 0 && cancelled ? 0 : ids.length), modules, cancelled };
+    return { timestamp: Date.now(), protocol, scannable: true, probed, modules, cancelled };
   } catch (e) {
     log('scan', `module scan failed: ${(e as Error).name}: ${(e as Error).message}`);
-    if (e instanceof ScanError) throw e;
-    if (e instanceof TransportError) throw new ScanError('lost', e.message);
-    throw e;
+    throw asScanError(e);
   } finally {
     await t.disconnect().catch(() => {});
   }

@@ -29,9 +29,9 @@ export function VerdictCard({ codes }: { codes: DtcEntry[] }) {
 const useStyles = makeStyles(() => ({
   card: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderRadius: 16, padding: 16, alignSelf: 'stretch' },
   mark: { width: 34, height: 34, borderRadius: 17, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  markText: { fontFamily: fonts.uiBold, fontSize: 17 },
+  markText: { fontFamily: fonts.uiBold, fontSize: 18 },
   text: { flex: 1, gap: 3 },
-  overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.2, opacity: 0.8 },
-  headline: { fontFamily: fonts.uiBold, fontSize: 17, letterSpacing: -0.4 },
-  advice: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18 },
+  overline: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1.2, opacity: 0.8 },
+  headline: { fontFamily: fonts.uiBold, fontSize: 18, letterSpacing: -0.4 },
+  advice: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21 },
 }));

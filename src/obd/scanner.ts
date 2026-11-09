@@ -2,6 +2,7 @@ import { ObdTransport, TransportError } from '../ble/transport';
 import { DtcEntry, lookupDtc } from '../dtc/dtcDatabase';
 import { EXTRA_TIMEOUT_MS, FreezeFrame, readFreezeFrame } from './freezeRead';
 import { ScanError, ScanErrorKind } from './scanError';
+import { connectAdapter } from './session';
 import { ScanStepId } from './scanSteps';
 import { log } from '../log/logger';
 import {
@@ -79,15 +80,7 @@ export async function runScan(
   try {
     log('scan', 'scan started');
     onStatus('connect');
-    try {
-      await t.connect();
-    } catch (e) {
-      log('scan', `connect error: ${(e as Error).name}: ${(e as Error).message}`);
-      if (e instanceof Error && e.name === 'BlePermissionError') {
-        throw new ScanError('permission', 'Bluetooth permission denied');
-      }
-      throw new ScanError('connect', 'Device not found');
-    }
+    await connectAdapter(t, 'scan');
 
     onStatus('wake');
     if (!(await initAdapter(t)) && !(await initAdapter(t))) {

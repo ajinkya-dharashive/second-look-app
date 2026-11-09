@@ -19,8 +19,8 @@ const useStyles = makeStyles((t) => {
   const c = t.colors;
   return {
     wrap: { flexShrink: 1, gap: 1 },
-    plain: { fontFamily: fonts.ui, fontSize: 13, lineHeight: 19, color: c.text },
-    bold: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
-    standard: { fontFamily: fonts.ui, fontSize: 11, lineHeight: 15, color: c.muted },
+    plain: { fontFamily: fonts.ui, fontSize: 15, lineHeight: 22, color: c.text },
+    bold: { fontFamily: fonts.uiBold, fontSize: 17, color: c.text },
+    standard: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 16, color: c.muted },
   } as const;
 });

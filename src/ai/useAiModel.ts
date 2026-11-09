@@ -34,6 +34,7 @@ export function useAiModel(autoLoad: boolean) {
     error: state.error,
     download,
     cancel,
+    load,
     remove,
     select,
   };

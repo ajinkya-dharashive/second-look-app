@@ -51,13 +51,13 @@ const useStyles = makeStyles((t) => {
   const c = t.colors;
   return {
     panel: { alignSelf: 'stretch', backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 18, padding: 14, gap: 8, ...t.shadow },
-    head: { fontFamily: fonts.uiBold, fontSize: 14, color: c.text },
-    sub: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18, color: c.muted },
+    head: { fontFamily: fonts.uiBold, fontSize: 16, color: c.text },
+    sub: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21, color: c.muted },
     row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: c.raised, borderRadius: 12, padding: 12 },
-    code: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1, color: t.urgency.Moderate.fg },
-    title: { fontFamily: fonts.uiBold, fontSize: 13, color: c.text },
+    code: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1, color: t.urgency.Moderate.fg },
+    title: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
     line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: c.line, paddingTop: 8 },
-    value: { fontFamily: fonts.mono, fontSize: 12, color: c.text },
-    note: { fontFamily: fonts.uiBold, fontSize: 12, lineHeight: 18, color: t.urgency.Moderate.fg },
+    value: { fontFamily: fonts.mono, fontSize: 14, color: c.text },
+    note: { fontFamily: fonts.uiBold, fontSize: 14, lineHeight: 21, color: t.urgency.Moderate.fg },
   } as const;
 });

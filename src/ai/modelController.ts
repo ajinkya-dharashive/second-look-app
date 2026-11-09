@@ -2,8 +2,8 @@ import { isLoaded, loadedModelId, loadModel, releaseModel } from './llm';
 import { fitsMemory, formatSize, MODELS, modelById, ModelSpec, recommendedModel } from './models';
 import { deleteModel, deviceRamBytes, downloadModel, hasRoomFor, isDownloaded } from './modelStore';
 
-/** `downloaded` = on disk but not loaded into memory. */
-export type ModelPhase = 'checking' | 'idle' | 'downloaded' | 'downloading' | 'loading' | 'ready';
+/** `downloaded` = on disk but not loaded into memory. `broken` = on disk, but it would not start (the reason is in `error`). */
+export type ModelPhase = 'checking' | 'idle' | 'downloaded' | 'downloading' | 'loading' | 'ready' | 'broken';
 
 export interface ModelState {
   phase: ModelPhase;
@@ -69,13 +69,14 @@ export function select(id: string): void {
 }
 
 export async function load(): Promise<void> {
-  if (state.phase === 'loading' || state.phase === 'ready') return;
+  if (state.phase === 'loading' || state.phase === 'ready' || state.phase === 'downloading') return;
   set({ error: null, phase: 'loading' });
   try {
     await loadModel(currentModel());
     set({ phase: 'ready' });
   } catch (e) {
-    set({ error: message(e, 'Could not load the model.'), phase: 'idle' });
+    // The file is still on the phone, so the choice stays closed; the owner can try again or delete it.
+    set({ error: message(e, 'Could not load the model.'), phase: 'broken' });
   }
 }
 
@@ -102,9 +103,13 @@ export function cancel(): void {
   abort?.abort();
 }
 
-/** Deletes the model on the phone, freeing the choice again. */
+/** Deletes the model on the phone, freeing the choice again. If that fails the model stays and the reason is shown. */
 export async function remove(): Promise<void> {
-  await releaseModel();
-  deleteModel(currentModel());
-  set({ error: null, phase: 'idle' });
+  try {
+    await releaseModel();
+    deleteModel(currentModel());
+    set({ error: null, phase: 'idle' });
+  } catch (e) {
+    set({ error: message(e, 'Could not delete the model. Close the app and try again.') });
+  }
 }

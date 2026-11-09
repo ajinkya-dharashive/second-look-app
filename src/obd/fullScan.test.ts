@@ -55,3 +55,33 @@ test('an adapter that never answers its setup is reported as an init failure', a
   await expect(run).rejects.toBeInstanceOf(ScanError);
   await expect(runFullCheck(new SimulatedTransport('initFails', 0), lookup)).rejects.toMatchObject({ kind: 'init' });
 });
+
+test('leaving the screen stops the check and lets go of the adapter', async () => {
+  const t = new SimulatedTransport('twoCodes', 0);
+  const leave = new AbortController();
+  const disconnect = jest.spyOn(t, 'disconnect');
+  const run = runFullCheck(t, lookup, (step) => step === 'codes' && leave.abort(), leave.signal);
+  await expect(run).rejects.toMatchObject({ name: 'ScanError', kind: 'cancelled' });
+  expect(disconnect).toHaveBeenCalled();
+});
+
+describe('why a connection failed', () => {
+  const failing = (name: string, message: string) => {
+    const t = new SimulatedTransport('noCodes', 0);
+    t.connect = async () => {
+      const e = new Error(message);
+      e.name = name;
+      throw e;
+    };
+    return t;
+  };
+  test('Bluetooth being off is its own answer, not "device not found"', async () => {
+    await expect(runFullCheck(failing('BleStateError', 'Bluetooth is turned off'), lookup)).rejects.toMatchObject({ kind: 'bluetooth' });
+  });
+  test('a refused permission is reported as such', async () => {
+    await expect(runFullCheck(failing('BlePermissionError', 'denied'), lookup)).rejects.toMatchObject({ kind: 'permission' });
+  });
+  test('anything else means the adapter was not found', async () => {
+    await expect(runFullCheck(failing('Error', 'nothing nearby'), lookup)).rejects.toMatchObject({ kind: 'connect' });
+  });
+});

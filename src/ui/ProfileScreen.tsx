@@ -73,19 +73,19 @@ const useStyles = makeStyles((t) => {
   return {
     scroll: { flexGrow: 1 },
     page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, gap: 14 },
-    overline: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4, color: c.muted },
+    overline: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 1.4, color: c.muted },
     h1: { fontFamily: fonts.uiBold, fontSize: 30, letterSpacing: -1, color: c.text, marginBottom: 6 },
 
     summary: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: c.ink, borderRadius: 18, padding: 18, ...t.shadow },
     avatar: { width: 46, height: 46, borderRadius: 12, backgroundColor: c.lime, alignItems: 'center', justifyContent: 'center' },
-    avatarText: { fontFamily: fonts.uiBold, fontSize: 16, color: c.onLime },
+    avatarText: { fontFamily: fonts.uiBold, fontSize: 17, color: c.onLime },
     summaryTitle: { fontFamily: fonts.uiBold, fontSize: 18, letterSpacing: -0.4, color: c.onInk },
-    summarySub: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.6, color: '#9ca094', marginTop: 3 },
+    summarySub: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 0.6, color: '#9ca094', marginTop: 3 },
 
     card: { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 18, padding: 16, gap: 14, ...t.shadow },
     save: { backgroundColor: c.lime, borderRadius: 11, minHeight: 50, alignItems: 'center', justifyContent: 'center' },
     saveOff: { opacity: 0.45 },
-    saveText: { fontFamily: fonts.uiBold, fontSize: 14, color: c.onLime },
-    note: { fontFamily: fonts.ui, fontSize: 11, color: c.muted, textAlign: 'center' },
+    saveText: { fontFamily: fonts.uiBold, fontSize: 16, color: c.onLime },
+    note: { fontFamily: fonts.ui, fontSize: 12, color: c.muted, textAlign: 'center' },
   };
 });

@@ -61,10 +61,10 @@ const useStyles = makeStyles((t) => {
     dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: c.text },
     text: { flex: 1, gap: 3 },
     nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-    name: { fontFamily: fonts.uiBold, fontSize: 14, color: c.text },
+    name: { fontFamily: fonts.uiBold, fontSize: 16, color: c.text },
     tag: { backgroundColor: c.lime, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-    tagText: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.6, color: c.onLime },
-    blurb: { fontFamily: fonts.ui, fontSize: 12, lineHeight: 18, color: c.text },
-    meta: { fontFamily: fonts.ui, fontSize: 12, color: c.muted },
+    tagText: { fontFamily: fonts.mono, fontSize: 12, letterSpacing: 0.6, color: c.onLime },
+    blurb: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21, color: c.text },
+    meta: { fontFamily: fonts.ui, fontSize: 14, color: c.muted },
   } as const;
 });
