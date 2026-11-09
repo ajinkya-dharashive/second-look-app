@@ -1,6 +1,10 @@
 import * as Clipboard from 'expo-clipboard';
-import { useState } from 'react';
-import { Linking, ScrollView, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Linking, ScrollView, Switch, Text, View } from 'react-native';
+import { loadChecks } from '../storage/checkStore';
+import { decodeVin } from '../vehicle/vinDecode';
+import { fieldsFilled, mergeVinIntoVehicle, peekPendingVin, takePendingVin } from '../vehicle/vinFill';
+import { decodeOnline, loadOnlineEnabled, ONLINE_LABEL, saveOnlineEnabled } from '../vehicle/vinOnline';
 import { Pressable } from './Pressable';
 import { daysUntil, describeExpiry, expiryStatus, formatDate, maskDate, parseDate, REMINDER_DAYS } from '../reminders/expiry';
 import { SyncResult } from '../reminders/notifications';
@@ -42,12 +46,59 @@ const NOTE: Partial<Record<SyncResult, string>> = {
 export function VehicleScreen({ vehicle, onSave, onDelete }: Props) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const [draft, setDraft] = useState(vehicle);
+  // A VIN the owner sent from the check result with "Use for my vehicle" fills the empty fields as the form opens.
+  const [start] = useState(() => {
+    const p = peekPendingVin();
+    if (!p) return { draft: vehicle, note: null as string | null };
+    const next = mergeVinIntoVehicle(vehicle, p.info, p.extras);
+    const names = fieldsFilled(vehicle, next);
+    return {
+      draft: next,
+      note: names.length ? `Filled from the VIN: ${names.join(', ')}. Tap Save vehicle to keep it.` : 'Nothing to fill. Those fields already have something in them.',
+    };
+  });
+  const [draft, setDraft] = useState(start.draft);
   const [puc, setPuc] = useState(formatDate(vehicle.pucExpiry));
   const [ins, setIns] = useState(formatDate(vehicle.insuranceExpiry));
   const [saved, setSaved] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [checkNote, setCheckNote] = useState<string | null>(null);
+  const [onlineOn, setOnlineOn] = useState(false);
+  const [vinNote, setVinNote] = useState<string | null>(start.note);
+  const [vinBusy, setVinBusy] = useState(false);
+
+  useEffect(() => {
+    loadOnlineEnabled().then(setOnlineOn);
+    takePendingVin(); // used above; clear it so it is not applied twice
+  }, []);
+
+  async function fillFromVin() {
+    setVinBusy(true);
+    try {
+      let info = decodeVin(draft.chassisNumber);
+      if (!info?.valid) {
+        // Nothing usable typed: use the VIN the last full check read.
+        const last = (await loadChecks()).find((c) => c.kind === 'full' && decodeVin(c.result.vin)?.valid);
+        info = last && last.kind === 'full' ? decodeVin(last.result.vin) : null;
+      }
+      if (!info?.valid) {
+        setVinNote(draft.chassisNumber ? 'That is not a full VIN yet. It has 17 letters and digits, with no I, O or Q.' : 'Type the chassis number first, or run a Full check so the car can tell us.');
+        return;
+      }
+      const online = await decodeOnline(info, onlineOn);
+      const next = mergeVinIntoVehicle(draft, online ?? info, { model: online?.model });
+      const names = fieldsFilled(draft, next);
+      touch();
+      setDraft(next);
+      setVinNote(
+        names.length
+          ? `Filled from the VIN: ${names.join(', ')}.${info.check === 'unverified' ? ' This VIN did not pass its check digit, which is normal for many cars. Please check the details.' : ''}`
+          : 'Nothing to fill. Those fields already have something in them.',
+      );
+    } finally {
+      setVinBusy(false);
+    }
+  }
 
   // Start from the saved vehicle again whenever it changes.
   const [seen, setSeen] = useState(vehicle);
@@ -176,6 +227,21 @@ export function VehicleScreen({ vehicle, onSave, onDelete }: Props) {
             maxLength={MAX_ID_LENGTH}
             mono
           />
+          <Pressable accessibilityRole="button" disabled={vinBusy} onPress={fillFromVin} style={[styles.checkBtn, vinBusy && styles.saveOff]}>
+            <Text style={styles.checkBtnText}>{vinBusy ? 'Looking up...' : 'Fill from VIN'}</Text>
+          </Pressable>
+          <View style={styles.switchRow}>
+            <Text style={[styles.sectionSub, { flex: 1 }]}>{ONLINE_LABEL}</Text>
+            <Switch
+              accessibilityLabel="Look up model and engine online"
+              value={onlineOn}
+              onValueChange={(on) => {
+                setOnlineOn(on);
+                saveOnlineEnabled(on);
+              }}
+            />
+          </View>
+          {vinNote && <Text style={styles.noteBox}>{vinNote}</Text>}
           <Field
             label="ENGINE NUMBER"
             value={draft.engineNumber}
@@ -318,6 +384,7 @@ const useStyles = makeStyles((t) => {
     checkTitle: { fontFamily: fonts.uiBold, fontSize: 16, color: c.text },
     checkBtn: { borderColor: c.line, borderWidth: 1, borderRadius: 11, minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: c.raised },
     checkBtnText: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
+    switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: { borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, minHeight: 44, justifyContent: 'center' },
     chipOn: { backgroundColor: c.lime, borderColor: c.lime },

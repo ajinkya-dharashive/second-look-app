@@ -4,6 +4,8 @@ import { Pressable } from './Pressable';
 import type { DtcEntry } from '../dtc/dtcDatabase';
 import { MODULES_NOTE } from '../obd/modulesReport';
 import type { ModuleProgress, ModulesResult } from '../obd/modulesScan';
+import { buildModulesHtml } from '../export/modulesHtml';
+import { SharePdfButton } from '../export/SharePdfButton';
 import { ModulesResultView } from './ModulesResultView';
 import { fonts, makeStyles } from './theme';
 
@@ -97,6 +99,7 @@ export function ModulesScreen({ ready, onRun, onShare, lookup, onGoHome }: Props
         {note && <Text style={styles.warn}>{note}</Text>}
 
         {result ? <ModulesResultView key={result.timestamp} result={result} onShare={onShare} lookup={lookup} /> : <Text style={styles.foot}>{MODULES_NOTE}</Text>}
+        {result && <SharePdfButton build={() => buildModulesHtml(result, null)} />}
       </View>
     </ScrollView>
   );

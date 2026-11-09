@@ -3,7 +3,8 @@
 //   node --no-warnings scripts/build-dtc-db.mjs <path to OBDex generic.min.json> [output.db]
 //
 // Needs Node 24 or newer (built-in SQLite and TypeScript support). The hand-written entries in
-// src/dtc/dtc_codes.json always win over imported ones. OBDex data is CC0:
+// src/dtc/dtc_codes.json always win over imported ones. Their fix steps, DIY level, rough rupee cost range
+// (a guide, not a quote) and do-not-drive flag are stored too; imported rows leave those columns empty. OBDex data is CC0:
 // https://github.com/foerbsnavi/OBDex (download generic.min.json from foerbsnavi.github.io/OBDex).
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
@@ -67,14 +68,25 @@ db.exec(`
     source TEXT NOT NULL,
     estimated INTEGER NOT NULL,
     reviewed INTEGER NOT NULL,
-    plain INTEGER NOT NULL
+    plain INTEGER NOT NULL,
+    fix_steps TEXT,
+    diy TEXT,
+    cost_low INTEGER,
+    cost_high INTEGER,
+    do_not_drive INTEGER
   ) WITHOUT ROWID;
   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 `);
-const insert = db.prepare('INSERT INTO dtc VALUES (?,?,?,?,?,?,?,?,?,?)');
+const insert = db.prepare('INSERT INTO dtc VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
 db.exec('BEGIN');
 for (const r of [...rows.values()].sort((a, b) => a.code.localeCompare(b.code))) {
-  insert.run(r.code, r.short_description, r.explanation, JSON.stringify(r.likely_causes), r.urgency, r.category, r.source, r.estimated, r.reviewed, r.plain);
+  insert.run(r.code, r.short_description, r.explanation, JSON.stringify(r.likely_causes), r.urgency, r.category, r.source, r.estimated, r.reviewed, r.plain,
+    r.fix_steps?.length ? JSON.stringify(r.fix_steps) : null,
+    r.diy ?? null,
+    r.cost_inr?.low ?? null,
+    r.cost_inr?.high ?? null,
+    typeof r.do_not_drive === 'boolean' ? Number(r.do_not_drive) : null,
+  );
 }
 db.exec('COMMIT');
 const meta = db.prepare('INSERT INTO meta VALUES (?,?)');

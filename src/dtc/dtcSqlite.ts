@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { withDerivedGuidance } from './derive';
 import type { DtcEntry, DtcStore, Urgency } from './dtcDatabase';
 
 /** Change this name whenever assets/dtc.db is rebuilt, so phones that already have the old copy fetch the new one. */
@@ -15,6 +16,12 @@ interface Row {
   estimated: number;
   reviewed: number;
   plain: number;
+  /** The columns below are missing from databases built before fix data existed. */
+  fix_steps?: string | null;
+  diy?: DtcEntry['diy'] | null;
+  cost_low?: number | null;
+  cost_high?: number | null;
+  do_not_drive?: number | null;
 }
 
 function toEntry(r: Row): DtcEntry {
@@ -24,7 +31,14 @@ function toEntry(r: Row): DtcEntry {
   } catch {
     // A damaged cause list should not hide the rest of the entry.
   }
-  return {
+  let steps: string[] | undefined;
+  try {
+    const parsed: unknown = r.fix_steps ? JSON.parse(r.fix_steps) : null;
+    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((x) => typeof x === 'string')) steps = parsed;
+  } catch {
+    // Damaged steps are left out, like a damaged cause list.
+  }
+  const entry: DtcEntry = {
     code: r.code,
     short_description: r.short_description,
     explanation: r.explanation,
@@ -36,6 +50,11 @@ function toEntry(r: Row): DtcEntry {
     reviewed: r.reviewed === 1,
     plain: r.plain === 1,
   };
+  if (steps) entry.fix_steps = steps;
+  if (r.diy) entry.diy = r.diy;
+  if (typeof r.cost_low === 'number' && typeof r.cost_high === 'number') entry.cost_inr = { low: r.cost_low, high: r.cost_high };
+  if (r.do_not_drive === 0 || r.do_not_drive === 1) entry.do_not_drive = r.do_not_drive === 1;
+  return withDerivedGuidance(entry);
 }
 
 // `\` escapes `%` and `_`, so a search for "50%" is matched as text.

@@ -82,6 +82,8 @@ interface Props {
   onStartDemo: () => void;
   /** Opens the Full check, which reads everything the car will report. */
   onOpenFullCheck: () => void;
+  /** Opens the Live data screen. */
+  onOpenLive: () => void;
   result: ScanResult | null;
   onViewResults: () => void;
   /** Taps on the vehicle chip: pick a vehicle, or add the first one. */
@@ -128,6 +130,7 @@ export function ScanScreen({
   onStart,
   onStartDemo,
   onOpenFullCheck,
+  onOpenLive,
   result,
   onViewResults,
   onVehiclePress,
@@ -346,6 +349,11 @@ export function ScanScreen({
           {!scanning && !needsAdapter && (
             <Pressable onPress={onOpenFullCheck} accessibilityRole="button" style={styles.demoLink}>
               <Text style={styles.demoLinkText}>Want everything? Run a Full check</Text>
+            </Pressable>
+          )}
+          {!scanning && !needsAdapter && (
+            <Pressable onPress={onOpenLive} accessibilityRole="button" style={styles.demoLink}>
+              <Text style={styles.demoLinkText}>Watch live data</Text>
             </Pressable>
           )}
           {!scanning && (

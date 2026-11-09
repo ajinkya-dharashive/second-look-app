@@ -10,7 +10,7 @@ describe('runFullCheck on the simulated car with two codes', () => {
     const steps: FullStepId[] = [];
     const r = await runFullCheck(new SimulatedTransport('twoCodes', 0), lookup, (s) => steps.push(s));
 
-    expect(steps).toEqual(['connect', 'supported', 'readiness', 'codes', 'live', 'info', 'units']);
+    expect(steps).toEqual(['connect', 'supported', 'readiness', 'mode06', 'codes', 'live', 'info', 'units']);
     expect(r.stored.map((e) => e.code)).toEqual(['P0171', 'P0300']);
     expect(r.pending.map((e) => e.code)).toEqual(['P0420']);
     expect(r.permanent.map((e) => e.code)).toEqual(['P0171']);

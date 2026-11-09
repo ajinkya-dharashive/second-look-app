@@ -5,6 +5,7 @@ import {
   buildGateMessages,
   buildMessages,
   ChatMessage,
+  contextFromFullCheck,
   contextFromScan,
   looksLikeDtc,
   parseGateAnswer,
@@ -145,5 +146,37 @@ describe('scope', () => {
     expect(parseGateAnswer('yes, it is about brakes')).toBe(true);
     expect(parseGateAnswer('')).toBe(true);
     expect(parseGateAnswer('Not sure')).toBe(true);
+  });
+});
+
+describe('full check context', () => {
+  const r = {
+    timestamp: 1,
+    vin: null,
+    calibrationId: null,
+    supported: [],
+    status: null,
+    stored: [code('P0301', 'Critical'), code('P0302', 'Critical'), code('P0420', 'Low')],
+    pending: [],
+    permanent: [],
+    freeze: null,
+    live: [{ pid: 0x0c, label: 'x', standard: 'x', unit: 'rpm', value: 800 }],
+    responders: [],
+    batteryVolts: 12.4,
+  };
+  test('carries the headline and at most three findings, so the chat agrees with the card', () => {
+    const ctx = contextFromFullCheck(r, '2015 Honda City');
+    expect(ctx.verdict?.headline).toBe('Stop driving if you can');
+    expect(ctx.verdict?.top.length).toBeLessThanOrEqual(3);
+    const facts = buildFacts(ctx);
+    expect(facts).toContain('Overall answer shown to the owner: Stop driving if you can.');
+    expect(facts).toContain('Main findings:');
+  });
+  test('a quick scan has no verdict lines', () => {
+    expect(buildFacts({ codes: [], live: [] })).not.toContain('Overall answer');
+  });
+  test('stays short enough for a small model', () => {
+    const msgs = buildMessages(contextFromFullCheck(r), [], 'is it safe?');
+    expect(msgs[0].content.length).toBeLessThan(5100);
   });
 });

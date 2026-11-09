@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
 import { FULL_STEPS, FullCheckResult, FullStepId } from '../obd/fullScan';
+import { buildHtmlReport } from '../export/html';
+import { SharePdfButton } from '../export/SharePdfButton';
 import { FullCheckResultView } from './FullCheckResultView';
 import { fonts, makeStyles, useTheme } from './theme';
 
@@ -80,6 +82,7 @@ export function FullCheckScreen({ ready, onRun, onShare, onGoHome }: Props) {
         {note && <Text style={styles.warn}>{note}</Text>}
 
         {result && <FullCheckResultView key={result.timestamp} result={result} onShare={onShare} />}
+        {result && <SharePdfButton vinChoice build={(vin) => buildHtmlReport(result, { vehicle: null, now: new Date(result.timestamp) }, { includeVin: vin })} />}
       </View>
     </ScrollView>
   );

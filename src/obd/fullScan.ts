@@ -1,18 +1,21 @@
 import { ObdTransport } from '../ble/transport';
 import type { DtcEntry } from '../dtc/dtcDatabase';
 import { log } from '../log/logger';
-import { decodeLive, LIVE_PIDS, MonitorStatus, parseCalibrationId, parseMonitorStatus, parseResponders, parseSupportedPids, parseVin, pidHex } from './fullCheck';
+import { decodeLive, LIVE_PIDS, MonitorStatus, parseCalibrationId, parseEcuName, parseMonitorStatus, parsePerformanceTracking, parseResponders, parseSupportedPids, parseVin, pidHex } from './fullCheck';
 import { EXTRA_TIMEOUT_MS, FreezeFrame, readFreezeFrame } from './freezeRead';
+import { readMode06 } from './mode06';
+import type { Mode06Result } from './mode06Types';
 import { isAdapterError, parseAdapterVoltage, parseDtcs } from './obdParser';
 import { ScanError } from './scanError';
 import { asScanError, connectAdapter, initAdapterOnce, makeAsk } from './session';
 
-export type FullStepId = 'connect' | 'supported' | 'readiness' | 'codes' | 'live' | 'info' | 'units';
+export type FullStepId = 'connect' | 'supported' | 'readiness' | 'mode06' | 'codes' | 'live' | 'info' | 'units';
 
 export const FULL_STEPS: readonly { id: FullStepId; title: string }[] = [
   { id: 'connect', title: 'Connecting to your scanner' },
   { id: 'supported', title: 'Finding what your car can report' },
   { id: 'readiness', title: 'Checking the car’s self-tests' },
+  { id: 'mode06', title: 'Checking how close parts are to failing' },
   { id: 'codes', title: 'Looking for problems' },
   { id: 'live', title: 'Reading the sensors' },
   { id: 'info', title: 'Reading the car’s identity' },
@@ -44,6 +47,12 @@ export interface FullCheckResult {
   responders: string[];
   /** Battery voltage as the adapter measures it, or null. */
   batteryVolts: number | null;
+  /** Mode 06 test results. Filled by the Mode 06 plan. */
+  mode06?: import('./mode06Types').Mode06Result;
+  /** What the VIN says about the car. Filled by the VIN plan. */
+  vinInfo?: import('../vehicle/vinTypes').VinInfo;
+  /** Spare, for anything unforeseen. */
+  extra?: Record<string, unknown>;
 }
 
 // The first request to the car can take a while, because the adapter is still finding the car's protocol.
@@ -91,12 +100,25 @@ export async function runFullCheck(
     onStep('readiness');
     const status = parseMonitorStatus(await ask('0101'));
 
+    onStep('mode06');
+    // Many cars do not do Mode 06. That is a normal answer, so nothing here may fail the check (only a lost link or Leave does).
+    let mode06: Mode06Result | undefined;
+    try {
+      mode06 = await readMode06(ask, EXTRA_TIMEOUT_MS);
+    } catch (e) {
+      if (e instanceof ScanError) throw e;
+      log('scan', `full check mode 06 skipped: ${(e as Error).message}`);
+      mode06 = { supported: false, tests: [] };
+    }
+    log('scan', `full check mode 06: ${mode06.supported ? `${mode06.tests.length} tests` : 'not supported'}`);
+
     onStep('codes');
     const toEntries = (raw: string, header: string) => parseDtcs(raw, header).map((c) => lookup(c));
     const stored = toEntries(await ask('03'), '43');
     const pending = toEntries(await ask('07'), '47');
     const permanent = toEntries(await ask('0A'), '4A');
-    const freeze = stored.length > 0 ? await readFreezeFrame(t) : null;
+    // Also when the warning light is on but no code is saved: the car may still hold a frame.
+    const freeze = stored.length > 0 || status?.milOn ? await readFreezeFrame(t) : null;
     log('scan', `full check codes: stored ${stored.length}, pending ${pending.length}, permanent ${permanent.length}`);
 
     onStep('live');
@@ -110,7 +132,12 @@ export async function runFullCheck(
     onStep('info');
     const vin = parseVin(await ask('0902', INFO_TIMEOUT_MS));
     const calibrationId = parseCalibrationId(await ask('0904', INFO_TIMEOUT_MS));
+    const ecuName = parseEcuName(await ask('090A', INFO_TIMEOUT_MS));
+    const tracking = parsePerformanceTracking(await ask('0908', INFO_TIMEOUT_MS));
     const batteryVolts = parseAdapterVoltage(await ask('ATRV'));
+    const extra: Record<string, unknown> = {};
+    if (ecuName) extra.ecuName = ecuName;
+    if (tracking) extra.performanceTracking = tracking;
 
     onStep('units');
     // With headers on, each reply starts with the address of the unit that sent it.
@@ -119,7 +146,7 @@ export async function runFullCheck(
     await ask('ATH0');
 
     log('scan', `full check done: ${live.length} readings, VIN ${vin ?? 'none'}, units ${responders.join(' ') || 'unknown'}`);
-    return { timestamp: Date.now(), vin, calibrationId, supported, status, stored, pending, permanent, freeze, live, responders, batteryVolts };
+    return { timestamp: Date.now(), vin, calibrationId, supported, status, stored, pending, permanent, freeze, live, responders, batteryVolts, mode06, ...(Object.keys(extra).length > 0 && { extra }) };
   } catch (e) {
     log('scan', `full check failed: ${(e as Error).name}: ${(e as Error).message}`);
     throw asScanError(e);

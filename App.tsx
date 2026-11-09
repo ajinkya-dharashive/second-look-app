@@ -60,6 +60,7 @@ import { HelpScreen } from './src/ui/HelpScreen';
 import { PrivacyScreen } from './src/ui/PrivacyScreen';
 import { BatteryScreen, VoltageRead } from './src/ui/BatteryScreen';
 import { FullCheckOutcome, FullCheckScreen } from './src/ui/FullCheckScreen';
+import { LiveScreen } from './src/ui/LiveScreen';
 import { runFullCheck } from './src/obd/fullScan';
 import { withAdapter } from './src/obd/session';
 import { ModulesOutcome, ModulesScreen } from './src/ui/ModulesScreen';
@@ -91,7 +92,7 @@ import { addDocPhoto, DocKind, removeDocPhoto, removeVehicleDocs, vehicleDocPhot
 import { addEntry, entriesFor, loadDismissed, loadService, photosOf, removeEntry, removeVehicleEntries, saveDismissed, saveService } from './src/storage/serviceStore';
 
 // The three tabs (Ask AI, Home, Settings), plus pages opened from them (History is a page under Settings). Back from a page returns to the tab it was opened from.
-type Page = 'detail' | 'library' | 'profile' | 'vehicles' | 'vehicle' | 'manageAi' | 'chats' | 'serviceLog' | 'history' | 'documents' | 'battery' | 'backup' | 'help' | 'privacy' | 'about' | 'fullCheck' | 'modules' | 'checkDetail';
+type Page = 'detail' | 'library' | 'profile' | 'vehicles' | 'vehicle' | 'manageAi' | 'chats' | 'serviceLog' | 'history' | 'documents' | 'battery' | 'backup' | 'help' | 'privacy' | 'about' | 'fullCheck' | 'modules' | 'checkDetail' | 'live';
 type Screen = Tab | Page;
 
 const NO_CONTEXT: ChatContext = { codes: [], live: [] };
@@ -107,6 +108,11 @@ const ERROR_TEXT: Record<string, string> = {
   bluetooth: 'Bluetooth is turned off or not allowed for this app. Turn it on in Settings, then try again.',
   cancelled: 'Stopped.',
   busy: 'Another check is still using the adapter. Wait for it to finish, then try again.',
+  noData: 'The car had nothing to say. Turn the ignition on, then try again.',
+  busFault: "The adapter couldn't talk to the car (a bus fault). Check it is pushed in fully, turn the ignition on, then try again.",
+  lowVoltage: "The adapter's power is low (under 10 volts). Check the car battery and the adapter's plug, then try again.",
+  badReply: 'The adapter sent a garbled reply (a data error). Unplug it, plug it back in, and try again.',
+  unsupported: 'This car did not answer that request (not supported, or the ignition is off). Turn the ignition on and try again.',
 };
 
 function confirm(title: string, message: string, confirmLabel: string, onConfirm: () => void) {
@@ -644,6 +650,7 @@ function AppContent() {
             onStart={() => start()}
             onStartDemo={startDemo}
             onOpenFullCheck={() => openPage('fullCheck', 'scan')}
+            onOpenLive={() => openPage('live', 'scan')}
             adaptersSupported={ADAPTERS_SUPPORTED || WIFI_SUPPORTED}
             mode={mode}
             onMode={setMode}
@@ -739,6 +746,7 @@ function AppContent() {
         {screen === 'checkDetail' && openCheck && <CheckDetailScreen check={openCheck} lookup={lookupDtc} onShareFull={shareFullCheck} onShareModules={shareModules} />}
         {screen === 'fullCheck' && <FullCheckScreen ready={adapterReady} onRun={runFullCheckNow} onShare={shareFullCheck} onGoHome={() => setScreen('scan')} />}
         {screen === 'modules' && <ModulesScreen ready={adapterReady} onRun={runModulesScan} onShare={shareModules} lookup={lookupDtc} onGoHome={() => setScreen('scan')} />}
+        {screen === 'live' && <LiveScreen ready={adapterReady} simulated={mode === 'simulator'} makeTransport={makeTransport} vehicle={active ? vehicleLabel(active) : null} onGoHome={() => setScreen('scan')} />}
         {screen === 'backup' && <BackupScreen onRestored={loadAll} />}
         {screen === 'help' && <HelpScreen appVersion={appJson.expo.version} onShareReport={shareDiagnostics} />}
         {screen === 'privacy' && (

@@ -1,0 +1,557 @@
+{
+ "twoCodes-v": "Second Look: full OBD-II check\n{{DATE}}\nVehicle: 2016 Honda City\nVIN: WVWZZZ1KZ6W000001\nCalibration ID: 61A031\n\nMIL AND READINESS MONITORS\n  MIL: ON; DTC count reported: 2\n  5 of 7 readiness monitors are complete. Not complete: Catalyst, Evaporative system (EVAP).\n  [complete] Misfire\n  [complete] Fuel system\n  [complete] Comprehensive components\n  [not complete] Catalyst\n  [not complete] Evaporative system (EVAP)\n  [complete] Oxygen sensor\n  [complete] Oxygen sensor heater\n\nSTORED DTCs (mode 03)\n  P0171  Desc P0171\n  P0300  Desc P0300\n\nPENDING DTCs (mode 07)\n  P0420  Desc P0420\n\nPERMANENT DTCs (mode 0A)\n  P0171  Desc P0171\n\nFREEZE FRAME FOR P0171\n  Engine RPM: 2144 rpm\n  Engine coolant temperature: 88 °C\n  Vehicle speed: 54 km/h\n  Calculated engine load: 40 %\n  Short-term fuel trim: 9.4 %\n  Long-term fuel trim: -3.1 %\n\nLIVE DATA (mode 01)\n  Calculated engine load [PID 04]: 40 %\n  Engine coolant temperature [PID 05]: 88 °C\n  Short-term fuel trim, bank 1 [PID 06]: 9.4 %\n  Long-term fuel trim, bank 1 [PID 07]: -3.1 %\n  Fuel pressure [PID 0A]: 126 kPa\n  Intake manifold absolute pressure [PID 0B]: 35 kPa\n  Engine RPM [PID 0C]: 2144 rpm\n  Vehicle speed [PID 0D]: 54 km/h\n  Timing advance [PID 0E]: 8 °\n  Intake air temperature [PID 0F]: 30 °C\n  Mass air flow rate [PID 10]: 10 g/s\n  Throttle position [PID 11]: 25.1 %\n  O2 sensor 1 voltage (bank 1, sensor 1) [PID 14]: 0.5 V\n  O2 sensor 2 voltage (bank 1, sensor 2) [PID 15]: 0.5 V\n  Run time since engine start [PID 1F]: 120 s\n  Distance traveled with MIL on [PID 21]: 0 km\n  Fuel tank level input [PID 2F]: 50.2 %\n  Warm-ups since codes cleared [PID 30]: 12\n  Distance traveled since codes cleared [PID 31]: 2600 km\n  Absolute barometric pressure [PID 33]: 99 kPa\n  Catalyst temperature, bank 1 sensor 1 [PID 3C]: 260 °C\n  Catalyst temperature, bank 1 sensor 2 [PID 3E]: 250 °C\n  Control module voltage [PID 42]: 14.5 V\n  Ambient air temperature [PID 46]: 30 °C\n  Engine oil temperature [PID 5C]: 90 °C\n  Battery voltage at the OBD port: 12.5 V\n\nCONTROL UNITS THAT RESPONDED\n  7E8  Engine control unit (ECU)\n  7E9  Transmission control unit (TCU)\n\nNot checked: only the emission-related OBD-II control units (engine, transmission) were read. Other modules (ABS, SRS, body control, HVAC, instrument cluster, parking assist, ACC radar) keep their own DTC memory and need manufacturer-specific diagnostic requests.",
+ "twoCodes-n": "Second Look: full OBD-II check\n{{DATE}}\nVIN: WVWZZZ1KZ6W000001\nCalibration ID: 61A031\n\nMIL AND READINESS MONITORS\n  MIL: ON; DTC count reported: 2\n  5 of 7 readiness monitors are complete. Not complete: Catalyst, Evaporative system (EVAP).\n  [complete] Misfire\n  [complete] Fuel system\n  [complete] Comprehensive components\n  [not complete] Catalyst\n  [not complete] Evaporative system (EVAP)\n  [complete] Oxygen sensor\n  [complete] Oxygen sensor heater\n\nSTORED DTCs (mode 03)\n  P0171  Desc P0171\n  P0300  Desc P0300\n\nPENDING DTCs (mode 07)\n  P0420  Desc P0420\n\nPERMANENT DTCs (mode 0A)\n  P0171  Desc P0171\n\nFREEZE FRAME FOR P0171\n  Engine RPM: 2144 rpm\n  Engine coolant temperature: 88 °C\n  Vehicle speed: 54 km/h\n  Calculated engine load: 40 %\n  Short-term fuel trim: 9.4 %\n  Long-term fuel trim: -3.1 %\n\nLIVE DATA (mode 01)\n  Calculated engine load [PID 04]: 40 %\n  Engine coolant temperature [PID 05]: 88 °C\n  Short-term fuel trim, bank 1 [PID 06]: 9.4 %\n  Long-term fuel trim, bank 1 [PID 07]: -3.1 %\n  Fuel pressure [PID 0A]: 126 kPa\n  Intake manifold absolute pressure [PID 0B]: 35 kPa\n  Engine RPM [PID 0C]: 2144 rpm\n  Vehicle speed [PID 0D]: 54 km/h\n  Timing advance [PID 0E]: 8 °\n  Intake air temperature [PID 0F]: 30 °C\n  Mass air flow rate [PID 10]: 10 g/s\n  Throttle position [PID 11]: 25.1 %\n  O2 sensor 1 voltage (bank 1, sensor 1) [PID 14]: 0.5 V\n  O2 sensor 2 voltage (bank 1, sensor 2) [PID 15]: 0.5 V\n  Run time since engine start [PID 1F]: 120 s\n  Distance traveled with MIL on [PID 21]: 0 km\n  Fuel tank level input [PID 2F]: 50.2 %\n  Warm-ups since codes cleared [PID 30]: 12\n  Distance traveled since codes cleared [PID 31]: 2600 km\n  Absolute barometric pressure [PID 33]: 99 kPa\n  Catalyst temperature, bank 1 sensor 1 [PID 3C]: 260 °C\n  Catalyst temperature, bank 1 sensor 2 [PID 3E]: 250 °C\n  Control module voltage [PID 42]: 14.5 V\n  Ambient air temperature [PID 46]: 30 °C\n  Engine oil temperature [PID 5C]: 90 °C\n  Battery voltage at the OBD port: 12.5 V\n\nCONTROL UNITS THAT RESPONDED\n  7E8  Engine control unit (ECU)\n  7E9  Transmission control unit (TCU)\n\nNot checked: only the emission-related OBD-II control units (engine, transmission) were read. Other modules (ABS, SRS, body control, HVAC, instrument cluster, parking assist, ACC radar) keep their own DTC memory and need manufacturer-specific diagnostic requests.",
+ "twoCodes-json": {
+  "timestamp": 1794132000000,
+  "vin": "WVWZZZ1KZ6W000001",
+  "calibrationId": "61A031",
+  "supported": [
+   4,
+   5,
+   6,
+   7,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   20,
+   21,
+   31,
+   32,
+   33,
+   47,
+   48,
+   49,
+   51,
+   60,
+   62,
+   64,
+   66,
+   70,
+   92
+  ],
+  "status": {
+   "milOn": true,
+   "codeCount": 2,
+   "diesel": false,
+   "monitors": [
+    {
+     "name": "Engine misfires",
+     "standard": "Misfire",
+     "ready": true
+    },
+    {
+     "name": "Fuel mixture",
+     "standard": "Fuel system",
+     "ready": true
+    },
+    {
+     "name": "Engine parts",
+     "standard": "Comprehensive components",
+     "ready": true
+    },
+    {
+     "name": "Exhaust cleaner (catalytic converter)",
+     "standard": "Catalyst",
+     "ready": false
+    },
+    {
+     "name": "Fuel tank vapour leak test",
+     "standard": "Evaporative system (EVAP)",
+     "ready": false
+    },
+    {
+     "name": "Exhaust sensors",
+     "standard": "Oxygen sensor",
+     "ready": true
+    },
+    {
+     "name": "Exhaust sensor heaters",
+     "standard": "Oxygen sensor heater",
+     "ready": true
+    }
+   ]
+  },
+  "stored": [
+   {
+    "code": "P0171",
+    "short_description": "Desc P0171"
+   },
+   {
+    "code": "P0300",
+    "short_description": "Desc P0300"
+   }
+  ],
+  "pending": [
+   {
+    "code": "P0420",
+    "short_description": "Desc P0420"
+   }
+  ],
+  "permanent": [
+   {
+    "code": "P0171",
+    "short_description": "Desc P0171"
+   }
+  ],
+  "freeze": {
+   "code": "P0171",
+   "rpm": 2144,
+   "coolantC": 88,
+   "speedKmh": 54,
+   "loadPct": 40,
+   "shortTrimPct": 9.4,
+   "longTrimPct": -3.1
+  },
+  "live": [
+   {
+    "pid": 4,
+    "label": "How hard the engine is working",
+    "standard": "Calculated engine load",
+    "unit": "%",
+    "value": 40
+   },
+   {
+    "pid": 5,
+    "label": "Engine temperature",
+    "standard": "Engine coolant temperature",
+    "unit": "°C",
+    "value": 88
+   },
+   {
+    "pid": 6,
+    "label": "Fuel mixture correction (quick)",
+    "standard": "Short-term fuel trim, bank 1",
+    "unit": "%",
+    "value": 9.4
+   },
+   {
+    "pid": 7,
+    "label": "Fuel mixture correction (learned)",
+    "standard": "Long-term fuel trim, bank 1",
+    "unit": "%",
+    "value": -3.1
+   },
+   {
+    "pid": 10,
+    "label": "Fuel pressure",
+    "standard": "Fuel pressure",
+    "unit": "kPa",
+    "value": 126
+   },
+   {
+    "pid": 11,
+    "label": "Air pressure going into the engine",
+    "standard": "Intake manifold absolute pressure",
+    "unit": "kPa",
+    "value": 35
+   },
+   {
+    "pid": 12,
+    "label": "Engine speed",
+    "standard": "Engine RPM",
+    "unit": "rpm",
+    "value": 2144
+   },
+   {
+    "pid": 13,
+    "label": "Driving speed",
+    "standard": "Vehicle speed",
+    "unit": "km/h",
+    "value": 54
+   },
+   {
+    "pid": 14,
+    "label": "Spark timing",
+    "standard": "Timing advance",
+    "unit": "°",
+    "value": 8
+   },
+   {
+    "pid": 15,
+    "label": "Temperature of the air going in",
+    "standard": "Intake air temperature",
+    "unit": "°C",
+    "value": 30
+   },
+   {
+    "pid": 16,
+    "label": "Air flowing into the engine",
+    "standard": "Mass air flow rate",
+    "unit": "g/s",
+    "value": 10
+   },
+   {
+    "pid": 17,
+    "label": "How far the accelerator is open",
+    "standard": "Throttle position",
+    "unit": "%",
+    "value": 25.1
+   },
+   {
+    "pid": 20,
+    "label": "Exhaust sensor 1 (before the cleaner)",
+    "standard": "O2 sensor 1 voltage (bank 1, sensor 1)",
+    "unit": "V",
+    "value": 0.5
+   },
+   {
+    "pid": 21,
+    "label": "Exhaust sensor 2 (after the cleaner)",
+    "standard": "O2 sensor 2 voltage (bank 1, sensor 2)",
+    "unit": "V",
+    "value": 0.5
+   },
+   {
+    "pid": 31,
+    "label": "Time since the engine started",
+    "standard": "Run time since engine start",
+    "unit": "s",
+    "value": 120
+   },
+   {
+    "pid": 33,
+    "label": "Distance driven with the warning light on",
+    "standard": "Distance traveled with MIL on",
+    "unit": "km",
+    "value": 0
+   },
+   {
+    "pid": 47,
+    "label": "Fuel level",
+    "standard": "Fuel tank level input",
+    "unit": "%",
+    "value": 50.2
+   },
+   {
+    "pid": 48,
+    "label": "Engine warm-ups since problems were last erased",
+    "standard": "Warm-ups since codes cleared",
+    "unit": "",
+    "value": 12
+   },
+   {
+    "pid": 49,
+    "label": "Distance since problems were last erased",
+    "standard": "Distance traveled since codes cleared",
+    "unit": "km",
+    "value": 2600
+   },
+   {
+    "pid": 51,
+    "label": "Air pressure outside",
+    "standard": "Absolute barometric pressure",
+    "unit": "kPa",
+    "value": 99
+   },
+   {
+    "pid": 60,
+    "label": "Exhaust cleaner temperature (front)",
+    "standard": "Catalyst temperature, bank 1 sensor 1",
+    "unit": "°C",
+    "value": 260
+   },
+   {
+    "pid": 62,
+    "label": "Exhaust cleaner temperature (rear)",
+    "standard": "Catalyst temperature, bank 1 sensor 2",
+    "unit": "°C",
+    "value": 250
+   },
+   {
+    "pid": 66,
+    "label": "Car computer voltage",
+    "standard": "Control module voltage",
+    "unit": "V",
+    "value": 14.5
+   },
+   {
+    "pid": 70,
+    "label": "Outside air temperature",
+    "standard": "Ambient air temperature",
+    "unit": "°C",
+    "value": 30
+   },
+   {
+    "pid": 92,
+    "label": "Oil temperature",
+    "standard": "Engine oil temperature",
+    "unit": "°C",
+    "value": 90
+   }
+  ],
+  "responders": [
+   "7E8",
+   "7E9"
+  ],
+  "batteryVolts": 12.5
+ },
+ "noCodes-v": "Second Look: full OBD-II check\n{{DATE}}\nVehicle: 2016 Honda City\nVIN: WVWZZZ1KZ6W000001\nCalibration ID: 61A031\n\nMIL AND READINESS MONITORS\n  MIL: off; DTC count reported: 0\n  All 7 readiness monitors are complete.\n  [complete] Misfire\n  [complete] Fuel system\n  [complete] Comprehensive components\n  [complete] Catalyst\n  [complete] Evaporative system (EVAP)\n  [complete] Oxygen sensor\n  [complete] Oxygen sensor heater\n\nSTORED DTCs (mode 03)\n  None\n\nPENDING DTCs (mode 07)\n  None\n\nPERMANENT DTCs (mode 0A)\n  None\n\nLIVE DATA (mode 01)\n  Calculated engine load [PID 04]: 40 %\n  Engine coolant temperature [PID 05]: 88 °C\n  Short-term fuel trim, bank 1 [PID 06]: 9.4 %\n  Long-term fuel trim, bank 1 [PID 07]: -3.1 %\n  Fuel pressure [PID 0A]: 126 kPa\n  Intake manifold absolute pressure [PID 0B]: 35 kPa\n  Engine RPM [PID 0C]: 2144 rpm\n  Vehicle speed [PID 0D]: 54 km/h\n  Timing advance [PID 0E]: 8 °\n  Intake air temperature [PID 0F]: 30 °C\n  Mass air flow rate [PID 10]: 10 g/s\n  Throttle position [PID 11]: 25.1 %\n  O2 sensor 1 voltage (bank 1, sensor 1) [PID 14]: 0.5 V\n  O2 sensor 2 voltage (bank 1, sensor 2) [PID 15]: 0.5 V\n  Run time since engine start [PID 1F]: 120 s\n  Distance traveled with MIL on [PID 21]: 0 km\n  Fuel tank level input [PID 2F]: 50.2 %\n  Warm-ups since codes cleared [PID 30]: 12\n  Distance traveled since codes cleared [PID 31]: 2600 km\n  Absolute barometric pressure [PID 33]: 99 kPa\n  Catalyst temperature, bank 1 sensor 1 [PID 3C]: 260 °C\n  Catalyst temperature, bank 1 sensor 2 [PID 3E]: 250 °C\n  Control module voltage [PID 42]: 14.5 V\n  Ambient air temperature [PID 46]: 30 °C\n  Engine oil temperature [PID 5C]: 90 °C\n  Battery voltage at the OBD port: 14.2 V\n\nCONTROL UNITS THAT RESPONDED\n  7E8  Engine control unit (ECU)\n  7E9  Transmission control unit (TCU)\n\nNot checked: only the emission-related OBD-II control units (engine, transmission) were read. Other modules (ABS, SRS, body control, HVAC, instrument cluster, parking assist, ACC radar) keep their own DTC memory and need manufacturer-specific diagnostic requests.",
+ "noCodes-n": "Second Look: full OBD-II check\n{{DATE}}\nVIN: WVWZZZ1KZ6W000001\nCalibration ID: 61A031\n\nMIL AND READINESS MONITORS\n  MIL: off; DTC count reported: 0\n  All 7 readiness monitors are complete.\n  [complete] Misfire\n  [complete] Fuel system\n  [complete] Comprehensive components\n  [complete] Catalyst\n  [complete] Evaporative system (EVAP)\n  [complete] Oxygen sensor\n  [complete] Oxygen sensor heater\n\nSTORED DTCs (mode 03)\n  None\n\nPENDING DTCs (mode 07)\n  None\n\nPERMANENT DTCs (mode 0A)\n  None\n\nLIVE DATA (mode 01)\n  Calculated engine load [PID 04]: 40 %\n  Engine coolant temperature [PID 05]: 88 °C\n  Short-term fuel trim, bank 1 [PID 06]: 9.4 %\n  Long-term fuel trim, bank 1 [PID 07]: -3.1 %\n  Fuel pressure [PID 0A]: 126 kPa\n  Intake manifold absolute pressure [PID 0B]: 35 kPa\n  Engine RPM [PID 0C]: 2144 rpm\n  Vehicle speed [PID 0D]: 54 km/h\n  Timing advance [PID 0E]: 8 °\n  Intake air temperature [PID 0F]: 30 °C\n  Mass air flow rate [PID 10]: 10 g/s\n  Throttle position [PID 11]: 25.1 %\n  O2 sensor 1 voltage (bank 1, sensor 1) [PID 14]: 0.5 V\n  O2 sensor 2 voltage (bank 1, sensor 2) [PID 15]: 0.5 V\n  Run time since engine start [PID 1F]: 120 s\n  Distance traveled with MIL on [PID 21]: 0 km\n  Fuel tank level input [PID 2F]: 50.2 %\n  Warm-ups since codes cleared [PID 30]: 12\n  Distance traveled since codes cleared [PID 31]: 2600 km\n  Absolute barometric pressure [PID 33]: 99 kPa\n  Catalyst temperature, bank 1 sensor 1 [PID 3C]: 260 °C\n  Catalyst temperature, bank 1 sensor 2 [PID 3E]: 250 °C\n  Control module voltage [PID 42]: 14.5 V\n  Ambient air temperature [PID 46]: 30 °C\n  Engine oil temperature [PID 5C]: 90 °C\n  Battery voltage at the OBD port: 14.2 V\n\nCONTROL UNITS THAT RESPONDED\n  7E8  Engine control unit (ECU)\n  7E9  Transmission control unit (TCU)\n\nNot checked: only the emission-related OBD-II control units (engine, transmission) were read. Other modules (ABS, SRS, body control, HVAC, instrument cluster, parking assist, ACC radar) keep their own DTC memory and need manufacturer-specific diagnostic requests.",
+ "noCodes-json": {
+  "timestamp": 1794132000000,
+  "vin": "WVWZZZ1KZ6W000001",
+  "calibrationId": "61A031",
+  "supported": [
+   4,
+   5,
+   6,
+   7,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   20,
+   21,
+   31,
+   32,
+   33,
+   47,
+   48,
+   49,
+   51,
+   60,
+   62,
+   64,
+   66,
+   70,
+   92
+  ],
+  "status": {
+   "milOn": false,
+   "codeCount": 0,
+   "diesel": false,
+   "monitors": [
+    {
+     "name": "Engine misfires",
+     "standard": "Misfire",
+     "ready": true
+    },
+    {
+     "name": "Fuel mixture",
+     "standard": "Fuel system",
+     "ready": true
+    },
+    {
+     "name": "Engine parts",
+     "standard": "Comprehensive components",
+     "ready": true
+    },
+    {
+     "name": "Exhaust cleaner (catalytic converter)",
+     "standard": "Catalyst",
+     "ready": true
+    },
+    {
+     "name": "Fuel tank vapour leak test",
+     "standard": "Evaporative system (EVAP)",
+     "ready": true
+    },
+    {
+     "name": "Exhaust sensors",
+     "standard": "Oxygen sensor",
+     "ready": true
+    },
+    {
+     "name": "Exhaust sensor heaters",
+     "standard": "Oxygen sensor heater",
+     "ready": true
+    }
+   ]
+  },
+  "stored": [],
+  "pending": [],
+  "permanent": [],
+  "freeze": null,
+  "live": [
+   {
+    "pid": 4,
+    "label": "How hard the engine is working",
+    "standard": "Calculated engine load",
+    "unit": "%",
+    "value": 40
+   },
+   {
+    "pid": 5,
+    "label": "Engine temperature",
+    "standard": "Engine coolant temperature",
+    "unit": "°C",
+    "value": 88
+   },
+   {
+    "pid": 6,
+    "label": "Fuel mixture correction (quick)",
+    "standard": "Short-term fuel trim, bank 1",
+    "unit": "%",
+    "value": 9.4
+   },
+   {
+    "pid": 7,
+    "label": "Fuel mixture correction (learned)",
+    "standard": "Long-term fuel trim, bank 1",
+    "unit": "%",
+    "value": -3.1
+   },
+   {
+    "pid": 10,
+    "label": "Fuel pressure",
+    "standard": "Fuel pressure",
+    "unit": "kPa",
+    "value": 126
+   },
+   {
+    "pid": 11,
+    "label": "Air pressure going into the engine",
+    "standard": "Intake manifold absolute pressure",
+    "unit": "kPa",
+    "value": 35
+   },
+   {
+    "pid": 12,
+    "label": "Engine speed",
+    "standard": "Engine RPM",
+    "unit": "rpm",
+    "value": 2144
+   },
+   {
+    "pid": 13,
+    "label": "Driving speed",
+    "standard": "Vehicle speed",
+    "unit": "km/h",
+    "value": 54
+   },
+   {
+    "pid": 14,
+    "label": "Spark timing",
+    "standard": "Timing advance",
+    "unit": "°",
+    "value": 8
+   },
+   {
+    "pid": 15,
+    "label": "Temperature of the air going in",
+    "standard": "Intake air temperature",
+    "unit": "°C",
+    "value": 30
+   },
+   {
+    "pid": 16,
+    "label": "Air flowing into the engine",
+    "standard": "Mass air flow rate",
+    "unit": "g/s",
+    "value": 10
+   },
+   {
+    "pid": 17,
+    "label": "How far the accelerator is open",
+    "standard": "Throttle position",
+    "unit": "%",
+    "value": 25.1
+   },
+   {
+    "pid": 20,
+    "label": "Exhaust sensor 1 (before the cleaner)",
+    "standard": "O2 sensor 1 voltage (bank 1, sensor 1)",
+    "unit": "V",
+    "value": 0.5
+   },
+   {
+    "pid": 21,
+    "label": "Exhaust sensor 2 (after the cleaner)",
+    "standard": "O2 sensor 2 voltage (bank 1, sensor 2)",
+    "unit": "V",
+    "value": 0.5
+   },
+   {
+    "pid": 31,
+    "label": "Time since the engine started",
+    "standard": "Run time since engine start",
+    "unit": "s",
+    "value": 120
+   },
+   {
+    "pid": 33,
+    "label": "Distance driven with the warning light on",
+    "standard": "Distance traveled with MIL on",
+    "unit": "km",
+    "value": 0
+   },
+   {
+    "pid": 47,
+    "label": "Fuel level",
+    "standard": "Fuel tank level input",
+    "unit": "%",
+    "value": 50.2
+   },
+   {
+    "pid": 48,
+    "label": "Engine warm-ups since problems were last erased",
+    "standard": "Warm-ups since codes cleared",
+    "unit": "",
+    "value": 12
+   },
+   {
+    "pid": 49,
+    "label": "Distance since problems were last erased",
+    "standard": "Distance traveled since codes cleared",
+    "unit": "km",
+    "value": 2600
+   },
+   {
+    "pid": 51,
+    "label": "Air pressure outside",
+    "standard": "Absolute barometric pressure",
+    "unit": "kPa",
+    "value": 99
+   },
+   {
+    "pid": 60,
+    "label": "Exhaust cleaner temperature (front)",
+    "standard": "Catalyst temperature, bank 1 sensor 1",
+    "unit": "°C",
+    "value": 260
+   },
+   {
+    "pid": 62,
+    "label": "Exhaust cleaner temperature (rear)",
+    "standard": "Catalyst temperature, bank 1 sensor 2",
+    "unit": "°C",
+    "value": 250
+   },
+   {
+    "pid": 66,
+    "label": "Car computer voltage",
+    "standard": "Control module voltage",
+    "unit": "V",
+    "value": 14.5
+   },
+   {
+    "pid": 70,
+    "label": "Outside air temperature",
+    "standard": "Ambient air temperature",
+    "unit": "°C",
+    "value": 30
+   },
+   {
+    "pid": 92,
+    "label": "Oil temperature",
+    "standard": "Engine oil temperature",
+    "unit": "°C",
+    "value": 90
+   }
+  ],
+  "responders": [
+   "7E8",
+   "7E9"
+  ],
+  "batteryVolts": 14.2
+ }
+}

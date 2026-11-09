@@ -163,16 +163,31 @@ const printable = (bytes: number[]) =>
     .join('')
     .trim();
 
+/**
+ * Splits a raw adapter reply into messages, one hex string each. Frame prefixes ("0:", "1:") and the multi-frame
+ * length line ("014") are dropped; when a length line is present the message is cut to that many bytes, which
+ * removes padding. Lines that are not hex at all ("NO DATA", "SEARCHING...") are ignored.
+ */
+export function replyBlocks(raw: string): string[] {
+  const blocks: { hex: string; length: number | null }[] = [];
+  for (const line of raw.toUpperCase().split(/[\r\n]+/)) {
+    const l = line.trim();
+    if (l === '' || l === '>' || /[^0-9A-F: ]/.test(l)) continue;
+    if (/^[0-9A-F]{3}$/.test(l)) {
+      blocks.push({ hex: '', length: parseInt(l, 16) });
+      continue;
+    }
+    const framed = /^[0-9A-F]:/.test(l);
+    const hex = l.replace(/^[0-9A-F]:/, '').replace(/[^0-9A-F]/g, '');
+    if (framed && blocks.length > 0) blocks[blocks.length - 1].hex += hex;
+    else blocks.push({ hex, length: null });
+  }
+  return blocks.map((b) => (b.length === null ? b.hex : b.hex.slice(0, b.length * 2)));
+}
+
 /** Frame prefixes ("0:", "1:") and the multi-frame length line are dropped, then the bytes after `49 <pid> <count>` are read as text. */
-function infoText(raw: string, pid: '02' | '04'): string | null {
-  const lines = raw
-    .toUpperCase()
-    .split(/[\r\n]+/)
-    .map((l) => l.trim())
-    .filter((l) => l !== '' && l !== '>' && !l.startsWith('SEARCHING'))
-    .filter((l) => !/^[0-9A-F]{3}$/.test(l))
-    .map((l) => l.replace(/^[0-9A-F]:/, ''));
-  const hex = lines.join('').replace(/[^0-9A-F]/g, '');
+function infoText(raw: string, pid: '02' | '04' | '0A'): string | null {
+  const hex = replyBlocks(raw).join('');
   const i = hex.indexOf(`49${pid}`);
   if (i < 0) return null;
   const bytes: number[] = [];
@@ -193,6 +208,33 @@ export function parseVin(raw: string): string | null {
 /** The software (calibration) identifier from a Mode 09 PID 04 reply, or null. */
 export function parseCalibrationId(raw: string): string | null {
   return infoText(raw, '04');
+}
+
+/** The name of the engine control unit from a Mode 09 PID 0A reply (for example "ECM-EngineControl"), or null. */
+export function parseEcuName(raw: string): string | null {
+  return infoText(raw, '0A');
+}
+
+export interface PerformanceTracking {
+  /** How many times the car's self-tests ran their "conditions met" count (OBDCOND). */
+  obdConditions: number;
+  /** How many engine starts the counters have been running for (IGNCNTR). */
+  ignitionCycles: number;
+}
+
+/**
+ * In-use performance tracking for petrol engines (Mode 09 PID 08): `49 08 <count> <count x 2 bytes>`. Only the first two
+ * counters, OBDCOND and IGNCNTR, are read; the rest need the car's own test list to mean anything. Null unless the reply
+ * is whole and holds at least those two.
+ */
+export function parsePerformanceTracking(raw: string): PerformanceTracking | null {
+  const hex = replyBlocks(raw).join('');
+  const i = hex.indexOf('4908');
+  if (i < 0) return null;
+  const b: number[] = [];
+  for (let k = i + 4; k + 2 <= hex.length; k += 2) b.push(parseInt(hex.slice(k, k + 2), 16));
+  if (b.length < 1 || b[0] < 2 || b.length < 1 + b[0] * 2) return null;
+  return { obdConditions: b[1] * 256 + b[2], ignitionCycles: b[3] * 256 + b[4] };
 }
 
 // --- Which control units answered ---

@@ -18,6 +18,13 @@ export interface DtcEntry {
   reviewed?: boolean;
   /** False when the wording still has technical shorthand the app could not turn into everyday words. */
   plain?: boolean;
+  /** Plain-words steps, in the order to try them. */
+  fix_steps?: string[];
+  diy?: 'easy' | 'moderate' | 'hard' | 'professional';
+  /** Rough workshop price range, in rupees. */
+  cost_inr?: { low: number; high: number };
+  /** True only when driving can cause harm or a breakdown. */
+  do_not_drive?: boolean;
 }
 
 export const URGENCIES: readonly Urgency[] = ['Critical', 'Moderate', 'Low', 'Informational'];

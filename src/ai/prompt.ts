@@ -1,4 +1,6 @@
 import { DtcEntry } from '../dtc/dtcDatabase';
+import { fullVerdict } from '../obd/fullVerdict';
+import type { FullCheckResult } from '../obd/fullScan';
 
 export interface LiveReading {
   name: string;
@@ -9,6 +11,29 @@ export interface ChatContext {
   vehicle?: string | null;
   codes: DtcEntry[];
   live: LiveReading[];
+  /** The Full check answer shown on screen, so the chat agrees with it. Absent for a quick scan. */
+  verdict?: { headline: string; top: string[] };
+}
+
+const VERDICT_FINDINGS = 3;
+
+/** Chat context from a Full check: its codes, the verdict headline and the top three findings. */
+export function contextFromFullCheck(r: FullCheckResult, vehicle?: string | null): ChatContext {
+  const v = fullVerdict(r);
+  const seen = new Set<string>();
+  const codes = [...r.stored, ...r.permanent].filter((e) => !seen.has(e.code) && !!seen.add(e.code));
+  const live: LiveReading[] = [];
+  const rpm = r.live.find((l) => l.pid === 0x0c);
+  const coolant = r.live.find((l) => l.pid === 0x05);
+  if (rpm) live.push({ name: 'Engine speed', value: `${rpm.value} RPM` });
+  if (coolant) live.push({ name: 'Coolant temperature', value: `${coolant.value} °C` });
+  if (r.batteryVolts !== null) live.push({ name: 'Battery voltage', value: `${r.batteryVolts} V` });
+  return {
+    vehicle: vehicle ?? null,
+    codes,
+    live,
+    verdict: { headline: v.headline, top: v.findings.filter((f) => f.level !== 'good').slice(0, VERDICT_FINDINGS).map((f) => f.title) },
+  };
 }
 
 interface ScanLike {
@@ -96,6 +121,10 @@ function describeCode(e: DtcEntry): string {
 export function buildFacts(ctx: ChatContext, maxCodes = MAX_CODES): string {
   const lines: string[] = [];
   if (ctx.vehicle) lines.push(`Vehicle: ${ctx.vehicle}`);
+  if (ctx.verdict) {
+    lines.push(`Overall answer shown to the owner: ${ctx.verdict.headline}.`);
+    if (ctx.verdict.top.length) lines.push(`Main findings: ${ctx.verdict.top.join('; ')}.`);
+  }
   if (ctx.codes.length === 0) {
     lines.push('Fault codes: none stored.');
   } else {

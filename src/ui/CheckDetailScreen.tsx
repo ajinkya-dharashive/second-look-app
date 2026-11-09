@@ -3,6 +3,9 @@ import type { DtcEntry } from '../dtc/dtcDatabase';
 import type { FullCheckResult } from '../obd/fullScan';
 import type { ModulesResult } from '../obd/modulesScan';
 import type { SavedCheck } from '../storage/checkStore';
+import { buildHtmlReport } from '../export/html';
+import { buildModulesHtml } from '../export/modulesHtml';
+import { SharePdfButton } from '../export/SharePdfButton';
 import { FullCheckResultView } from './FullCheckResultView';
 import { ModulesResultView } from './ModulesResultView';
 import { fonts, makeStyles } from './theme';
@@ -31,6 +34,11 @@ export function CheckDetailScreen({ check, lookup, onShareFull, onShareModules }
           <FullCheckResultView key={check.timestamp} result={check.result} onShare={onShareFull} />
         ) : (
           <ModulesResultView key={check.timestamp} result={check.result} onShare={onShareModules} lookup={lookup} />
+        )}
+        {check.kind === 'full' ? (
+          <SharePdfButton vinChoice build={(vin) => buildHtmlReport(check.result, { vehicle: check.vehicle ?? null, now: d }, { includeVin: vin })} />
+        ) : (
+          <SharePdfButton build={() => buildModulesHtml(check.result, check.vehicle ?? null, d)} />
         )}
       </View>
     </ScrollView>

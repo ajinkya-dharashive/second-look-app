@@ -1,4 +1,5 @@
 import { ConnMode } from '../ble/transport';
+import { sessionInfo } from '../obd/session';
 import { ScanResult } from '../obd/scanner';
 import { formatEntry, LogEntry } from './logger';
 
@@ -41,6 +42,9 @@ export function buildReport(i: ReportInput): string {
     `Device: ${i.device}`,
     `Connection: ${i.mode}${i.target ? ` (${i.target})` : ''}`,
     `Vehicle: ${i.vehicle ?? 'none'}`,
+    ...(sessionInfo.protocol || sessionInfo.lastError
+      ? [`Protocol: ${sessionInfo.protocol ?? 'unknown'}`, `Last classified problem: ${sessionInfo.lastError ?? 'none'}`]
+      : []),
     '',
     `RECENT SCANS (${Math.min(i.scans.length, MAX_SCANS)} of ${i.scans.length})`,
     ...(i.scans.length === 0 ? ['none'] : i.scans.slice(0, MAX_SCANS).map(scanLine)),

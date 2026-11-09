@@ -18,6 +18,11 @@ export function freezeRows(f: FreezeFrame): FreezeRow[] {
     f.loadPct === null ? null : { label: 'How hard the engine was working', standard: 'Calculated engine load', value: `${f.loadPct} %` },
     f.shortTrimPct === null ? null : { label: 'Fuel mixture correction (quick)', standard: 'Short-term fuel trim', value: `${signed(f.shortTrimPct)} %` },
     f.longTrimPct === null ? null : { label: 'Fuel mixture correction (learned)', standard: 'Long-term fuel trim', value: `${signed(f.longTrimPct)} %` },
+    f.mapKpa == null ? null : { label: 'Air pressure going into the engine', standard: 'Intake manifold absolute pressure', value: `${f.mapKpa} kPa` },
+    f.intakeTempC == null ? null : { label: 'Temperature of the air going in', standard: 'Intake air temperature', value: `${f.intakeTempC} °C` },
+    f.throttlePct == null ? null : { label: 'How far the accelerator was open', standard: 'Throttle position', value: `${f.throttlePct} %` },
+    f.fuelSystem == null ? null : { label: 'How the engine was setting its fuel', standard: 'Fuel system status', value: f.fuelSystem },
+    f.runTimeSec == null ? null : { label: 'Time since the engine started', standard: 'Run time since engine start', value: `${f.runTimeSec} s` },
   ];
   return rows.filter((r): r is FreezeRow => r !== null);
 }

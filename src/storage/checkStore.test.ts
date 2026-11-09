@@ -38,6 +38,17 @@ test('drops bad records and non-lists', () => {
   expect(cleanChecks([null, { kind: 'other', timestamp: 1, result: {} }, { kind: 'full', timestamp: 1, result: {} }, full(2), modules(3)])).toHaveLength(2);
 });
 
+test('a check saved before the optional fields existed still loads', async () => {
+  const old = full(5);
+  expect(old.result).not.toHaveProperty('mode06');
+  expect(old.result).not.toHaveProperty('vinInfo');
+  expect(old.result).not.toHaveProperty('extra');
+  mem.set('obd.checks', JSON.stringify([old]));
+  const loaded = await loadChecks();
+  expect(loaded).toHaveLength(1);
+  expect(loaded[0].timestamp).toBe(5);
+});
+
 test('round trip and corrupt storage', async () => {
   await saveChecks([full(1), modules(2)]);
   expect(await loadChecks()).toHaveLength(2);
