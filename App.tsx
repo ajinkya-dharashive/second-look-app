@@ -68,8 +68,6 @@ import { runFullCheck } from './src/obd/fullScan';
 import { withAdapter } from './src/obd/session';
 import { ModulesOutcome, ModulesScreen } from './src/ui/ModulesScreen';
 import { scanModules } from './src/obd/modulesScan';
-import { buildModulesReport } from './src/obd/modulesReport';
-import { buildFullReport } from './src/obd/fullReport';
 import { DocumentsScreen } from './src/ui/DocumentsScreen';
 import { ThemeProvider, useTheme } from './src/ui/theme';
 import { baseChatId, codeChatId, GENERAL_CHAT_ID, parseChatId, SavedChat, scanChatId } from './src/ai/chatHistory';
@@ -489,14 +487,6 @@ function AppContent() {
     return outcome;
   };
 
-  async function shareText(text: string) {
-    announceShare(await shareReport(text));
-  }
-
-  const shareModules = (r: Parameters<typeof buildModulesReport>[0]) => shareText(buildModulesReport(r, active ? vehicleLabel(active) : null));
-
-  const shareFullCheck = (r: Parameters<typeof buildFullReport>[0]) => shareText(buildFullReport(r, active ? vehicleLabel(active) : null));
-
   function deleteVehicle(v: Vehicle) {
     confirm('Delete this vehicle?', 'Its saved details, service log, documents and reminders are removed. Past scans stay in History.', 'Delete', () => {
       const next = removeVehicle(garage, v.id);
@@ -853,8 +843,6 @@ function AppContent() {
           <CheckDetailScreen
             check={openCheck}
             lookup={lookupDtc}
-            onShareFull={shareFullCheck}
-            onShareModules={shareModules}
             onDelete={deleteOpenCheck}
             onClear={
               openCheck.kind === 'full' && latestFull && checkKey(latestFull) === checkKey(openCheck)
@@ -869,8 +857,8 @@ function AppContent() {
             }
           />
         )}
-        {screen === 'fullCheck' && <FullCheckScreen ready={adapterReady} onRun={runFullCheckNow} onShare={shareFullCheck} onClear={clearCarCodes} autoRun={autoRunFull} onGoHome={() => setScreen('scan')} />}
-        {screen === 'modules' && <ModulesScreen ready={adapterReady} onRun={runModulesScan} onShare={shareModules} lookup={lookupDtc} onGoHome={() => setScreen('scan')} />}
+        {screen === 'fullCheck' && <FullCheckScreen vehicle={active ? vehicleLabel(active) : null} ready={adapterReady} onRun={runFullCheckNow} onClear={clearCarCodes} autoRun={autoRunFull} onGoHome={() => setScreen('scan')} />}
+        {screen === 'modules' && <ModulesScreen vehicle={active ? vehicleLabel(active) : null} ready={adapterReady} onRun={runModulesScan} lookup={lookupDtc} onGoHome={() => setScreen('scan')} />}
         {screen === 'live' && <LiveScreen ready={adapterReady} simulated={mode === 'simulator'} makeTransport={makeTransport} vehicle={active ? vehicleLabel(active) : null} onGoHome={() => setScreen('scan')} />}
         {screen === 'backup' && <BackupScreen onRestored={loadAll} />}
         {screen === 'help' && <HelpScreen appVersion={appJson.expo.version} onShareReport={shareDiagnostics} />}

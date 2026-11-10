@@ -5,25 +5,27 @@ import type { DtcEntry } from '../dtc/dtcDatabase';
 import { MODULES_NOTE } from '../obd/modulesReport';
 import type { ModuleProgress, ModulesResult } from '../obd/modulesScan';
 import { buildModulesHtml } from '../export/modulesHtml';
-import { SharePdfButton } from '../export/SharePdfButton';
+import { ReportActions } from '../export/ReportActions';
+import { buildModulesReport } from '../obd/modulesReport';
 import { ModulesResultView } from './ModulesResultView';
 import { fonts, makeStyles } from './theme';
 
 export type ModulesOutcome = { result: ModulesResult } | { error: string };
 
 interface Props {
+  /** Name of the active vehicle, put on the copied text and the PDF. */
+  vehicle: string | null;
   /** True when an adapter (or the simulator) is chosen on Home. */
   ready: boolean;
   /** `signal` is the Stop button (keep what was found); `leave` fires when the owner leaves the screen. */
   onRun: (onProgress: (p: ModuleProgress) => void, signal: AbortSignal, leave: AbortSignal) => Promise<ModulesOutcome>;
-  onShare: (r: ModulesResult) => void;
   /** Looks a code up in the app's own list. */
   lookup: (code: string) => DtcEntry;
   onGoHome: () => void;
 }
 
 /** Looks for the car's other control units and lists the faults each one has stored. Reads only. */
-export function ModulesScreen({ ready, onRun, onShare, lookup, onGoHome }: Props) {
+export function ModulesScreen({ ready, onRun, lookup, vehicle, onGoHome }: Props) {
   const styles = useStyles();
   const [progress, setProgress] = useState<ModuleProgress | null>(null);
   const [running, setRunning] = useState(false);
@@ -98,8 +100,8 @@ export function ModulesScreen({ ready, onRun, onShare, lookup, onGoHome }: Props
 
         {note && <Text style={styles.warn}>{note}</Text>}
 
-        {result ? <ModulesResultView key={result.timestamp} result={result} onShare={onShare} lookup={lookup} /> : <Text style={styles.foot}>{MODULES_NOTE}</Text>}
-        {result && <SharePdfButton build={() => buildModulesHtml(result, null)} />}
+        {result && <ReportActions pdf={() => buildModulesHtml(result, vehicle)} text={() => buildModulesReport(result, vehicle)} />}
+        {result ? <ModulesResultView key={result.timestamp} result={result} lookup={lookup} /> : <Text style={styles.foot}>{MODULES_NOTE}</Text>}
       </View>
     </ScrollView>
   );

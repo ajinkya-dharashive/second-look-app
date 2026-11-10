@@ -1,6 +1,5 @@
 import { Fragment, useState } from 'react';
 import { Text, View } from 'react-native';
-import { ShareButton } from './IconButton';
 import { Pressable } from './Pressable';
 import type { FullCheckResult } from '../obd/fullScan';
 import { ExpandAll } from './Collapsible';
@@ -9,15 +8,12 @@ import { SelectionBar } from './SelectionBar';
 import { allSelected, selectAll, toggle as toggleId, toggleAll, type Selection } from './selection';
 import { useTheme } from './theme';
 
-/** One finished Full check: summary, Share at the top, then sections that open and close. Used live and from History. */
+/** One finished Full check: summary, then sections that open and close. Used live and from History. */
 export function FullCheckResultView({
   result,
-  onShare,
   onClear,
 }: {
   result: FullCheckResult;
-  /** Leave out when the page offers its own share button. */
-  onShare?: (r: FullCheckResult) => void;
   /** Offered only for the newest check: clearing acts on the car. Gets the codes ticked and how many could be ticked. */
   onClear?: (selected: string[], total: number) => void;
 }) {
@@ -52,11 +48,6 @@ export function FullCheckResultView({
         </Text>
       </View>
 
-      {onShare && (
-        <View style={{ alignItems: 'flex-end' }}>
-          <ShareButton label="Share report" onPress={() => onShare(result)} />
-        </View>
-      )}
       {onClear && clearable.length > 0 && !choosing && (
         <Pressable
           accessibilityRole="button"

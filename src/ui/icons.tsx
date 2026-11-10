@@ -12,6 +12,7 @@ export type IconName =
   | 'car'
   | 'check'
   | 'close'
+  | 'copy'
   | 'chevron'
   | 'clock'
   | 'engine'
@@ -62,6 +63,13 @@ function paths(name: IconName, color: string) {
       );
     case 'check':
       return <Path d="m5 12 4 4L19 6" />;
+    case 'copy':
+      return (
+        <>
+          <Rect x={8.5} y={8.5} width={12} height={12} rx={2.5} />
+          <Path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5" />
+        </>
+      );
     case 'close':
       return <Path d="M6 6l12 12M18 6 6 18" />;
     case 'chevron':

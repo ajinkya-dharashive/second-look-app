@@ -1,4 +1,5 @@
 /** Everything the Full check reads beyond a normal scan, and what it means in plain words. All pure. */
+import { log, visible } from '../log/logger';
 import { dataBytes } from './obdParser';
 
 const bit = (byte: number, n: number) => (byte & (1 << n)) !== 0;
@@ -148,7 +149,10 @@ export const pidHex = (pid: number) => pid.toString(16).padStart(2, '0').toUpper
 /** Decodes one live reading from a Mode 01 reply, or null when the car had nothing to give. */
 export function decodeLive(raw: string, p: LivePid): number | null {
   const b = dataBytes(raw, `41${pidHex(p.pid)}`);
-  return b ? p.decode(b) : null;
+  const value = b ? p.decode(b) : null;
+  // The raw reply next to what we made of it, so it can be set against another app's reading of the same PID.
+  log('data', `01${pidHex(p.pid)} ${p.label} (${p.standard}) raw "${visible(raw.trim())}" -> ${value === null ? 'no value' : `${value} ${p.unit}`}`);
+  return value;
 }
 
 /** A fuel mixture correction this far from zero means the engine was adding or cutting a lot of fuel to make up for something. */

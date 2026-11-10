@@ -4,7 +4,7 @@ import { ScanResult } from '../obd/scanner';
 import { formatEntry, LogEntry } from './logger';
 
 /** Share sheets choke on very large text, so the log part is trimmed (oldest lines first) to fit. */
-export const MAX_REPORT_CHARS = 120_000;
+export const MAX_REPORT_CHARS = 250_000;
 const MAX_SCANS = 5;
 
 export interface ReportInput {

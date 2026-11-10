@@ -3,18 +3,20 @@ import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
 import { FULL_STEPS, FullCheckResult, FullStepId } from '../obd/fullScan';
 import { buildHtmlReport } from '../export/html';
-import { SharePdfButton } from '../export/SharePdfButton';
+import { ReportActions } from '../export/ReportActions';
+import { buildFullReport } from '../obd/fullReport';
 import { FullCheckResultView } from './FullCheckResultView';
 import { fonts, makeStyles, useTheme } from './theme';
 
 export type FullCheckOutcome = { result: FullCheckResult } | { error: string };
 
 interface Props {
+  /** Name of the active vehicle, put on the copied text and the PDF. */
+  vehicle: string | null;
   /** True when an adapter (or the simulator) is chosen on Home. */
   ready: boolean;
   /** Runs the check and reports each step as it starts. `leave` fires when the owner leaves the screen. */
   onRun: (onStep: (s: FullStepId) => void, leave: AbortSignal) => Promise<FullCheckOutcome>;
-  onShare: (r: FullCheckResult) => void;
   /** Clears the car's codes after a question. Resolves 'cleared' when it worked, so the check can run again. */
   onClear: (selected: string[], total: number) => Promise<'cleared' | 'cancelled' | { error: string }>;
   onGoHome: () => void;
@@ -23,7 +25,7 @@ interface Props {
 }
 
 /** Everything the standard OBD-II interface can read, in one run, with what it means in plain words. */
-export function FullCheckScreen({ ready, onRun, onShare, onClear, onGoHome, autoRun = false }: Props) {
+export function FullCheckScreen({ ready, onRun, onClear, vehicle, onGoHome, autoRun = false }: Props) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [step, setStep] = useState<FullStepId | null>(null);
@@ -102,8 +104,14 @@ export function FullCheckScreen({ ready, onRun, onShare, onClear, onGoHome, auto
 
         {note && <Text style={styles.warn}>{note}</Text>}
 
-        {result && <FullCheckResultView key={result.timestamp} result={result} onShare={onShare} onClear={running ? undefined : clearThenRun} />}
-        {result && <SharePdfButton vinChoice build={(vin) => buildHtmlReport(result, { vehicle: null, now: new Date(result.timestamp) }, { includeVin: vin })} />}
+        {result && (
+          <ReportActions
+            vinChoice
+            pdf={(vin) => buildHtmlReport(result, { vehicle, now: new Date(result.timestamp) }, { includeVin: vin })}
+            text={(vin) => buildFullReport(result, vehicle, new Date(result.timestamp), { includeVin: vin })}
+          />
+        )}
+        {result && <FullCheckResultView key={result.timestamp} result={result} onClear={running ? undefined : clearThenRun} />}
       </View>
     </ScrollView>
   );

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { DeleteButton, ShareButton } from './IconButton';
+import * as Clipboard from 'expo-clipboard';
+import { buildScanText } from '../obd/scanReport';
+import { DeleteButton, IconButton, ShareButton } from './IconButton';
 import { Pressable } from './Pressable';
 import { CodeTrack, recurringNote } from '../obd/codeHistory';
 import { ScanResult } from '../obd/scanner';
@@ -38,10 +40,12 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onDelete, o
   // Choosing which codes to clear. Off until "Clear codes" is tapped; then every code starts ticked.
   const [choosing, setChoosing] = useState(false);
   const [picked, setPicked] = useState<Selection>(new Set<string>());
+  const [copied, setCopied] = useState(false);
   const codeIds = (result?.codes ?? []).map((c) => c.code);
-  /** Scan again, Ask AI, Clear codes and Delete, together in one row at the top. */
+  /** Scan again, Ask AI, Clear codes, Copy and Delete, together in one row at the top, on the right. */
   const actions = (
     <View style={styles.actions}>
+      {copied && <Text style={[styles.muted, { flex: 1 }]}>Copied</Text>}
       <Pressable style={[styles.primary, styles.act, styles.actWide]} onPress={onScanAgain} accessibilityRole="button">
         <Text style={styles.primaryText}>Scan again</Text>
       </Pressable>
@@ -62,6 +66,7 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onDelete, o
           <Text style={styles.outlinedText}>Clear codes</Text>
         </Pressable>
       )}
+      {result && <IconButton icon="copy" label="Copy as text" onPress={() => void Clipboard.setStringAsync(buildScanText(result)).then(() => setCopied(true)).catch(() => {})} />}
       {onDelete && !choosing && <DeleteButton label="Delete this scan" onPress={onDelete} />}
     </View>
   );
@@ -258,9 +263,9 @@ const useStyles = makeStyles((t) => {
     bigBubble: { width: 64, height: 64, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
     bigBubbleText: { fontFamily: fonts.uiBold, fontSize: 30 },
 
-    actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignSelf: 'stretch', gap: 10 },
-    act: { flexGrow: 1, flexBasis: 90, paddingHorizontal: 10 },
-    actWide: { flexBasis: 130 },
+    actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', alignSelf: 'stretch', gap: 10 },
+    act: { paddingHorizontal: 16 },
+    actWide: {},
     primary: { backgroundColor: c.ink, borderRadius: 11, minHeight: 50, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
     primaryText: { fontFamily: fonts.uiBold, fontSize: 16, color: c.lime },
     outlined: { borderColor: c.line, borderWidth: 1, borderRadius: 11, minHeight: 48, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },

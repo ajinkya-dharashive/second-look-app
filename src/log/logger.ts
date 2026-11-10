@@ -1,4 +1,4 @@
-export type LogCategory = 'app' | 'ble' | 'wifi' | 'obd' | 'scan';
+export type LogCategory = 'app' | 'ble' | 'wifi' | 'obd' | 'scan' | 'data';
 
 export interface LogEntry {
   t: number;
@@ -7,7 +7,8 @@ export interface LogEntry {
 }
 
 const KEY = 'obd.log';
-export const MAX_LOG = 1500;
+// Live data logs every reading, so the cap is generous enough to hold a few minutes of it.
+export const MAX_LOG = 5000;
 const MAX_MSG = 500;
 const SAVE_DELAY_MS = 1500;
 
