@@ -1,42 +1,24 @@
 import type { ModuleFound, ModuleIdentity, ModulesResult } from './modulesScan';
+import { guessRoleFromCodes, roleFromDataSet } from './brandProfile';
 import { describeStatusStandard, isActiveFault, readDtcs, type UdsDtc } from './udsDtc';
 
-/**
- * What a computer does, in plain words, from the start of the data set name it reports about itself (for example
- * "EV_DashBoardVDDMQBAB" is the instrument cluster). The prefixes are the ones seen on a 2014 Skoda Octavia (VW group).
- */
-const PLAIN_BY_DATA_SET: readonly [RegExp, string][] = [
-  [/^EV_ECM/, 'Engine computer'],
-  [/^EV_TCM/, 'Gearbox computer'],
-  [/^EV_Gatew/, 'CAN gateway'],
-  [/^EV_Brake/, 'Brakes (ABS and stability control)'],
-  [/^EV_SteerAssis/, 'Power steering'],
-  [/^EV_BCM/, 'Onboard supply and body control'],
-  [/^EV_DashBoard/, 'Instrument cluster (dashboard)'],
-  [/^EV_Airba/, 'Airbags (SRS)'],
-  [/^EV_ACClima/, 'Air conditioning and heating'],
-  [/^EV_DCUDrive/, 'Driver door electronics'],
-  [/^EV_DCUPasse/, 'Front passenger door electronics'],
-  [/^EV_SeatMemor/, 'Seat memory'],
-  [/^EV_HeadlRegul/, 'Headlight levelling'],
-  [/^EV_MU/, 'Radio and infotainment'],
-  [/^EV_EPH/, 'Parking assistant'],
-  [/^EV_SMLS/, 'Steering column electronics'],
-];
-
-/** The job of a computer in plain words, or null when its data set is not one we know. */
-export function plainModuleRole(identity?: ModuleIdentity): string | null {
-  const dataSet = identity?.dataSet;
-  if (!dataSet) return null;
-  return PLAIN_BY_DATA_SET.find(([re]) => re.test(dataSet))?.[1] ?? null;
+/** The job of a computer in plain words from its data-set name, or null when the profiles do not know it. */
+export function plainModuleRole(identity?: ModuleIdentity, make?: string | null): string | null {
+  return roleFromDataSet(identity?.dataSet, make)?.plain ?? null;
 }
 
-/** The two addresses whose job is standard; any other computer is named by what it reports, else only by its address. */
-export function moduleName(requestId: string, identity?: ModuleIdentity): string {
+/**
+ * The name shown for a computer: the engine and gearbox are always those; any other is named by what it does (from its
+ * data set), else by its own reported name, else by a guess from its fault codes, else it is only known by its address.
+ */
+export function moduleName(requestId: string, identity?: ModuleIdentity, hints: { make?: string | null; codes?: readonly string[] } = {}): string {
   if (requestId === '7E0') return 'Engine computer';
   if (requestId === '7E1') return 'Gearbox computer';
-  return plainModuleRole(identity) ?? identity?.name ?? 'Car computer (name not known)';
+  return plainModuleRole(identity, hints.make) ?? identity?.name ?? guessRoleFromCodes(hints.codes ?? []) ?? 'Car computer (name not known)';
 }
+
+/** `moduleName` for a computer that was found, using its own fault codes for the guess. */
+export const moduleTitle = (m: ModuleFound, make?: string | null): string => moduleName(m.requestId, m.identity, { make, codes: readDtcs(m.read).map((d) => d.sae) });
 
 /** The standard name for the same unit. */
 export function moduleStandardName(requestId: string, identity?: ModuleIdentity): string {
@@ -116,7 +98,11 @@ export function buildModulesReport(r: ModulesResult, vehicle: string | null, now
 
 /** Computers whose problems matter for safety: a problem happening now in one of these makes the answer "drive carefully". */
 const SAFETY_ROLES = new Set(['Engine computer', 'Gearbox computer', 'Brakes (ABS and stability control)', 'Airbags (SRS)', 'Power steering']);
-export const isSafetyModule = (m: ModuleFound): boolean => SAFETY_ROLES.has(moduleName(m.requestId, m.identity));
+/** A guessed chassis or powertrain computer counts too: it is more likely brakes, steering or engine than not. */
+export const isSafetyModule = (m: ModuleFound, make?: string | null): boolean => {
+  const title = moduleTitle(m, make);
+  return SAFETY_ROLES.has(title) || title.startsWith('Chassis computer') || title.startsWith('Powertrain computer');
+};
 
 /** One computer's problems, split into those happening now and older records it still remembers. */
 export function splitFaults(m: ModuleFound): { now: UdsDtc[]; older: UdsDtc[] } {

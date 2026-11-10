@@ -1,5 +1,6 @@
 import { ObdTransport } from '../ble/transport';
 import { log } from '../log/logger';
+import { DEFAULT_SCAN_RANGES } from './brandProfile';
 import { isAdapterError } from './obdParser';
 import { ScanError } from './scanError';
 import { asScanError, connectAdapter, initAdapterOnce, makeAsk } from './session';
@@ -60,13 +61,13 @@ export function candidateIds(): string[] {
 }
 
 /**
- * The addresses car makers actually use, for a quicker scan: 7E0 to 7E7, 700 to 71F, 740 to 77F and 7F0 to 7F7. About
- * half of the whole range, and it holds every computer found on the VW-group car this was built against.
+ * The request addresses for a quicker scan, from a make's profile or the usual ranges (7E0 to 7E7, 700 to 71F, 740 to 77F, 7F0 to 7F7).
+ * About half of the whole range, and it holds every computer found on the VW-group car this was built against.
  */
-export function quickCandidateIds(): string[] {
-  const ids: number[] = [];
-  for (const [from, to] of [[0x7e0, 0x7e7], [0x700, 0x71f], [0x740, 0x77f], [0x7f0, 0x7f7]]) for (let i = from; i <= to; i++) ids.push(i);
-  return ids.map((n) => n.toString(16).toUpperCase());
+export function quickCandidateIds(ranges: readonly (readonly [number, number])[] = DEFAULT_SCAN_RANGES): string[] {
+  const ids = new Set<number>();
+  for (const [from, to] of ranges) for (let i = from; i <= to; i++) if (!(i >= 0x7e8 && i <= 0x7ef) && i !== 0x7df) ids.add(i);
+  return [...ids].map((n) => n.toString(16).toUpperCase());
 }
 
 /** The usual request-to-answer pairings: the answer is 8 higher (7E0 to 7E8) or 0x6A higher (710 to 77A). */
@@ -100,7 +101,7 @@ export async function scanModules(
   /** Fires when the owner leaves the screen: everything stops and the adapter is let go. */
   leave?: AbortSignal,
   /** `quick` looks only at the usual address ranges, so it finishes in about a minute instead of two. */
-  options: { quick?: boolean } = {},
+  options: { quick?: boolean; ranges?: readonly (readonly [number, number])[] } = {},
 ): Promise<ModulesResult> {
   try {
     log('scan', 'module scan started');
@@ -126,7 +127,7 @@ export async function scanModules(
     await ask('ATCM700');
     await ask('ATST32');
 
-    const ids = options.quick ? quickCandidateIds() : candidateIds();
+    const ids = options.quick ? quickCandidateIds(options.ranges) : candidateIds();
     let probed = 0;
     const found: { requestId: string; responseId: string; positive: boolean }[] = [];
     let cancelled = false;

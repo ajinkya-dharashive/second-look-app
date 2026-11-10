@@ -1,6 +1,7 @@
 import type { DtcEntry, Urgency } from '../dtc/dtcDatabase';
 import { ENGINE_ADDRESSES, TRIM_WARN } from './fullCheck';
-import { isSafetyModule, moduleName, modulesWithFaults, splitFaults } from './modulesReport';
+import { makeOfCheck } from './brandProfile';
+import { isSafetyModule, modulesWithFaults, moduleTitle, splitFaults } from './modulesReport';
 import type { FullCheckResult } from './fullScan';
 import { bySeverity, healthScore, verdict, VerdictLevel } from './health';
 
@@ -243,13 +244,14 @@ function moduleFindings(r: FullCheckResult): Finding[] {
     return [{ id: 'modules-unread', level: 'note', title: 'The car’s other computers were not checked', why: 'This car’s other computers talk in an older way that a plug-in Bluetooth scanner usually cannot reach.', action: 'A workshop tool can read them if you have warning lights.', related: [] }];
   }
   const out: Finding[] = [];
+  const make = makeOfCheck(r);
   let older = 0;
   for (const u of modulesWithFaults(m)) {
     const { now, older: old } = splitFaults(u);
     older += old.length;
     if (now.length === 0) continue;
-    const name = moduleName(u.requestId, u.identity);
-    const safety = isSafetyModule(u);
+    const name = moduleTitle(u, make);
+    const safety = isSafetyModule(u, make);
     out.push({
       id: `module:${u.requestId}`,
       level: safety ? 'careful' : 'note',

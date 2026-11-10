@@ -2,6 +2,7 @@ import { ObdTransport } from '../ble/transport';
 import type { DtcEntry } from '../dtc/dtcDatabase';
 import { log } from '../log/logger';
 import { FullCheckResult, FullStepId, runFullCheck } from './fullScan';
+import { makeOfCheck, profileFor } from './brandProfile';
 import { scanModules } from './modulesScan';
 import { ScanError } from './scanError';
 
@@ -18,7 +19,7 @@ export async function runFullCheckAll(
   const full = await runFullCheck(t, lookup, onStep, leave);
   onStep('modules');
   try {
-    const modules = await scanModules(t, () => {}, undefined, leave, { quick: true });
+    const modules = await scanModules(t, () => {}, undefined, leave, { quick: true, ranges: profileFor(makeOfCheck(full)).scanRanges });
     return { ...full, modules };
   } catch (e) {
     if (e instanceof ScanError && e.kind === 'cancelled') throw e;

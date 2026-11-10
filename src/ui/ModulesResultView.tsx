@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import type { DtcEntry } from '../dtc/dtcDatabase';
-import { MODULES_NOTE, moduleIdentityLine, moduleName, moduleStandardName, moduleSummary } from '../obd/modulesReport';
+import { MODULES_NOTE, moduleIdentityLine, moduleStandardName, moduleSummary, moduleTitle } from '../obd/modulesReport';
 import type { ModulesResult } from '../obd/modulesScan';
 import { describeStatus, describeStatusStandard, isActiveFault, readDtcs } from '../obd/udsDtc';
 import { Collapsible, ExpandAll } from './Collapsible';
@@ -44,7 +44,7 @@ export function ModulesResultView({ result, lookup }: { result: ModulesResult; l
         return (
           <Collapsible
             key={m.requestId}
-            plain={moduleName(m.requestId, m.identity)}
+            plain={moduleTitle(m)}
             standard={moduleStandardName(m.requestId, m.identity)}
             summary={
               m.read.kind === 'faults'

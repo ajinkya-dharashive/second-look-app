@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Text } from 'react-native';
 import { lookupDtc } from '../dtc/dtcDatabase';
-import { moduleName, modulesWithFaults, splitFaults } from '../obd/modulesReport';
+import { makeOfCheck } from '../obd/brandProfile';
+import { modulesWithFaults, moduleTitle, splitFaults } from '../obd/modulesReport';
 import type { ModuleFound } from '../obd/modulesScan';
 import { Collapsible } from './Collapsible';
 import { DtcRow } from './DtcRow';
@@ -10,12 +11,12 @@ import type { ResultSection } from './fullResultSections';
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** One computer that has problems: its name, how many are happening now, then the problems in plain words. */
-function ModuleRow({ m }: { m: ModuleFound }) {
+function ModuleRow({ m, make }: { m: ModuleFound; make: string | null }) {
   const [open, setOpen] = useState(false);
   const { now, older } = splitFaults(m);
   const summary = now.length > 0 ? `${now.length} now${older.length > 0 ? `, ${older.length} older` : ''}` : `${plural(older.length, 'older record')}`;
   return (
-    <Collapsible plain={moduleName(m.requestId, m.identity)} summary={summary} open={open} onToggle={() => setOpen((o) => !o)}>
+    <Collapsible plain={moduleTitle(m, make)} summary={summary} open={open} onToggle={() => setOpen((o) => !o)}>
       {[...now.map((d) => ({ d, active: true })), ...older.map((d) => ({ d, active: false }))].map(({ d, active }) => (
         <DtcRow key={d.raw + d.status} entry={lookupDtc(d.sae)} note={active ? 'Happening now' : 'Older record, not happening now'} />
       ))}
@@ -60,7 +61,7 @@ export const modulesResultSection: ResultSection = {
             : `Brakes, airbags, steering, doors, dashboard and more each keep their own list. ${clean > 0 ? `${plural(clean, 'other computer')} answered with no problems saved.` : ''}`}
         </Text>
         {withFaults.map((m) => (
-          <ModuleRow key={m.requestId} m={m} />
+          <ModuleRow key={m.requestId} m={m} make={makeOfCheck(r)} />
         ))}
       </Collapsible>
     );
