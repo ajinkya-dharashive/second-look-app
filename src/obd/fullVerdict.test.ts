@@ -193,3 +193,50 @@ describe('without the optional data from other plans', () => {
     expect(ids(base({ mode06: { supported: true, tests: [] } }))).not.toContain('mode06');
   });
 });
+
+describe('the car’s other computers', () => {
+  const unit = (requestId: string, dataSet: string, faults: [string, number][]): NonNullable<FullCheckResult['modules']>['modules'][number] => ({
+    requestId,
+    responseId: requestId,
+    positive: true,
+    identity: { name: null, partNumber: null, dataSet },
+    read: { kind: 'faults', dtcs: faults.map(([raw, status]) => ({ raw, sae: `P${raw.slice(0, 4)}`.slice(0, 5), failureType: raw.slice(4), status })) },
+  });
+  const withModules = (modules: ReturnType<typeof unit>[]): FullCheckResult => ({ ...base(), modules: { timestamp: 1, protocol: null, scannable: true, probed: 1, cancelled: false, modules } });
+
+  test('a problem happening now in the brakes makes the answer "drive carefully"', () => {
+    const v = fullVerdict(withModules([unit('713', 'EV_Brake1UDSContiMK100ESP', [['004B14', 0x01]])]));
+    expect(v.level).toBe('careful');
+    expect(v.findings.some((f) => f.id === 'module:713' && f.level === 'careful')).toBe(true);
+    expect(v.score).toBeLessThan(100);
+  });
+
+  test('a problem happening now in a comfort computer is only a note', () => {
+    const v = fullVerdict(withModules([unit('746', 'EV_ACClimaBHBVW37X', [['050707', 0x09]])]));
+    expect(v.level).toBe('ok');
+    expect(v.findings.find((f) => f.id === 'module:746')?.level).toBe('note');
+  });
+
+  test('older records are one note, not one finding each, and do not change the answer', () => {
+    const v = fullVerdict(withModules([unit('746', 'EV_ACClimaBHBVW37X', [['050707', 0x08], ['100104', 0x08]]), unit('70E', 'EV_BCMCONTI', [['020102', 0x28]])]));
+    expect(v.level).toBe('ok');
+    const notes = v.findings.filter((f) => f.id.startsWith('module'));
+    expect(notes.map((f) => f.id)).toEqual(['modules-older']);
+    expect(notes[0].title).toContain('3 older saved problems');
+  });
+
+  test('computers with nothing saved add nothing', () => {
+    const v = fullVerdict(withModules([unit('715', 'EV_AirbaVW20TS6VW48X', [])]));
+    expect(v.headline).toBe('Safe to drive');
+    expect(v.findings.map((f) => f.id)).toEqual(['all-good']);
+  });
+
+  test('a car whose other computers cannot be reached says so, once', () => {
+    const r: FullCheckResult = { ...base(), modules: { timestamp: 1, protocol: null, scannable: false, probed: 0, cancelled: false, modules: [] } };
+    expect(fullVerdict(r).findings.map((f) => f.id)).toEqual(['modules-unread']);
+  });
+
+  test('a failed read of the other computers is a note, not an error', () => {
+    expect(fullVerdict({ ...base(), modulesNote: 'could not be read' }).findings.map((f) => f.id)).toEqual(['modules-unread']);
+  });
+});

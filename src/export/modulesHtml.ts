@@ -1,4 +1,4 @@
-import { buildModulesReport, moduleStandardName, MODULES_NOTE_STANDARD } from '../obd/modulesReport';
+import { buildModulesReport, moduleIdentityLine, moduleStandardName, MODULES_NOTE_STANDARD } from '../obd/modulesReport';
 import type { ModulesResult } from '../obd/modulesScan';
 import { describeStatusStandard, readDtcs } from '../obd/udsDtc';
 import { esc, htmlDocument, preBlock, table } from './escape';
@@ -15,7 +15,7 @@ export function buildModulesHtml(r: ModulesResult, vehicle: string | null, now: 
   }
   const parts = [`<p>${r.modules.length} control unit${r.modules.length === 1 ? '' : 's'} responded${r.cancelled ? ' (stopped early)' : ''}.</p>`];
   for (const m of r.modules) {
-    parts.push(`<section><h2>${esc(moduleStandardName(m.requestId))}</h2><p class="muted">Request ${esc(m.requestId)}, response ${esc(m.responseId)}</p>`);
+    parts.push(`<section><h2>${esc(moduleStandardName(m.requestId, m.identity))}</h2><p class="muted">Request ${esc(m.requestId)}, response ${esc(m.responseId)}${moduleIdentityLine(m.identity) ? `. ${esc(moduleIdentityLine(m.identity) ?? '')}` : ''}</p>`);
     if (m.read.kind === 'faults' || m.read.kind === 'partial') {
       const dtcs = readDtcs(m.read);
       if (m.read.kind === 'partial') parts.push(`<p><b>Incomplete:</b> the reply was cut short (adapter buffer or lost frames). ${dtcs.length} DTC${dtcs.length === 1 ? '' : 's'} received.</p>`);

@@ -120,6 +120,24 @@ export function parseUdsDtcs(raw: string): UdsReadResult {
   return cutShort ? { kind: 'partial', dtcs } : { kind: 'faults', dtcs };
 }
 
+/**
+ * Reads the reply to `22 <did>` (ReadDataByIdentifier) as text: `62 <did> <data>`. Many units answer the standard
+ * identification numbers (F187 part number, F197 system name, F19E data set name) with plain letters and digits.
+ * Null when the unit refused (`7F 22 ...`), did not answer, or sent nothing readable.
+ */
+export function parseUdsDid(raw: string, did: string): string | null {
+  const hex = (framedPayload(raw)?.hex ?? replyHex(raw)).toUpperCase();
+  const at = hex.indexOf(`62${did.toUpperCase()}`);
+  if (at < 0 || at % 2 !== 0) return null;
+  let text = '';
+  for (let i = at + 6; i + 2 <= hex.length; i += 2) {
+    const n = parseInt(hex.slice(i, i + 2), 16);
+    if (n >= 0x20 && n < 0x7f) text += String.fromCharCode(n);
+  }
+  text = text.trim();
+  return text === '' ? null : text;
+}
+
 /** What each bit of a status byte means, as [mask, plain words, standard name]. */
 const STATUS_BITS: readonly [number, string, string][] = [
   [0x01, 'happening now', 'Test failed'],
@@ -141,8 +159,11 @@ export function describeStatusStandard(status: number): string[] {
   return STATUS_BITS.filter(([mask]) => (status & mask) !== 0).map(([, , standard]) => standard);
 }
 
-/** A fault that is happening or confirmed, as opposed to an old one the unit only remembers. */
-export const isActiveFault = (status: number): boolean => (status & 0x09) !== 0;
+/**
+ * A fault that is failing now, failed this drive, or is pending. A status of only "confirmed" or "failed since cleared"
+ * is an older record the unit still remembers, which other tools list as inactive.
+ */
+export const isActiveFault = (status: number): boolean => (status & 0x07) !== 0;
 
 // --- Finding units: the reply to a "tester present" request, sent with headers on ---
 

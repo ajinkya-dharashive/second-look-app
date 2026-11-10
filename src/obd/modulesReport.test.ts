@@ -1,4 +1,4 @@
-import { buildModulesReport, moduleName, moduleStandardName, moduleSummary } from './modulesReport';
+import { buildModulesReport, moduleName, moduleStandardName, moduleSummary, modulesBriefLines } from './modulesReport';
 import type { ModuleFound, ModulesResult } from './modulesScan';
 
 const unit = (requestId: string, read: ModuleFound['read']): ModuleFound => ({ requestId, responseId: requestId, positive: true, read });
@@ -66,5 +66,69 @@ describe('buildModulesReport', () => {
     const text = buildModulesReport(result([unit('7B0', { kind: 'faults', dtcs: [] })]), null);
     expect(text).not.toContain('Car computer');
     expect(text).not.toContain('happening now');
+  });
+});
+
+describe('naming a computer from what it reports', () => {
+  const id = (name: string, dataSet: string) => ({ name, partNumber: null, dataSet });
+  // Names and data sets read from a 2014 Skoda Octavia.
+  const seen: [string, string, string, string][] = [
+    ['710', 'GW MQB High', 'EV_GatewLear', 'CAN gateway'],
+    ['713', 'ESC', 'EV_Brake1UDSContiMK100ESP', 'Brakes (ABS and stability control)'],
+    ['712', 'EPS_MQB_ZFLS', 'EV_SteerAssisMQB', 'Power steering'],
+    ['714', 'KOMBI', 'EV_DashBoardVDDMQBAB', 'Instrument cluster (dashboard)'],
+    ['70E', 'BCM MQBAB H', 'EV_BCMCONTI', 'Onboard supply and body control'],
+    ['715', 'Airbag VW20', 'EV_AirbaVW20TS6VW48X', 'Airbags (SRS)'],
+    ['746', 'Climatronic', 'EV_ACClimaBHBVW37X', 'Air conditioning and heating'],
+    ['74A', 'TSG FS', 'EV_DCUDriveSideEWMAXCONT', 'Driver door electronics'],
+    ['74B', 'TSG BFS', 'EV_DCUPasseSideEWMAXCONT', 'Front passenger door electronics'],
+    ['74C', 'Sitzmemory', 'EV_SeatMemorDriveSide', 'Seat memory'],
+    ['754', 'AFS-ECU', 'EV_HeadlRegulVWAFSMQB', 'Headlight levelling'],
+    ['773', 'MU-S--ER', 'EV_MUStd4CPASE', 'Radio and infotainment'],
+    ['70A', 'PARKHILFE 8K', 'EV_EPHVA18AU3700000', 'Parking assistant'],
+    ['70C', 'Lenks. Modul', 'EV_SMLSKLOMQB', 'Steering column electronics'],
+  ];
+
+  test.each(seen)('%s (%s) is called by what it does', (requestId, name, dataSet, plain) => {
+    expect(moduleName(requestId, id(name, dataSet))).toBe(plain);
+    expect(moduleStandardName(requestId, id(name, dataSet))).toBe(name);
+  });
+
+  test('the engine and gearbox computers keep their plain names', () => {
+    expect(moduleName('7E0', id('R4 2.0l TDI', 'EV_ECM20TDI01104L906021EB'))).toBe('Engine computer');
+    expect(moduleName('7E1', id('DQ250-6F MQB', 'EV_TCMDQ250021'))).toBe('Gearbox computer');
+  });
+
+  test('an unknown data set falls back to the computer’s own name, then to the address', () => {
+    expect(moduleName('7AA', id('XYZ', 'EV_Something'))).toBe('XYZ');
+    expect(moduleName('7F1', { name: null, partNumber: null, dataSet: null })).toBe('Car computer (name not known)');
+  });
+});
+
+describe('modulesBriefLines', () => {
+  const found = (requestId: string, dataSet: string, read: ModuleFound['read']): ModuleFound => ({
+    requestId, responseId: requestId, positive: true, read, identity: { name: dataSet.slice(3), partNumber: null, dataSet },
+  });
+  const r = (modules: ModuleFound[]): ModulesResult => ({ timestamp: 1, protocol: null, scannable: true, probed: 1, cancelled: false, modules });
+
+  test('prints computers with problems in full and the rest on one line', () => {
+    const lines = modulesBriefLines(
+      r([
+        found('7E0', 'EV_ECM20TDI', { kind: 'faults', dtcs: [{ raw: '004506', sae: 'P0572', failureType: '06', status: 0x2d }] }),
+        found('715', 'EV_AirbaVW20', { kind: 'faults', dtcs: [] }),
+        found('7F1', 'EV_None', { kind: 'refused', code: 0x31 }),
+      ]),
+    );
+    expect(lines[0]).toContain('(7E0): 1 DTC');
+    expect(lines[1]).toContain('004506 (P0572) active');
+    expect(lines.join('\n')).toContain('No DTCs stored');
+    expect(lines.join('\n')).toContain('Did not share their DTCs');
+    expect(lines.filter((l) => l.includes('715'))).toHaveLength(0);
+  });
+
+  test('the problems happening now come first', () => {
+    const faults = (status: number): ModuleFound['read'] => ({ kind: 'faults', dtcs: [{ raw: '000001', sae: 'P0000', failureType: '01', status }] });
+    const lines = modulesBriefLines(r([found('746', 'EV_A', faults(0x08)), found('713', 'EV_B', faults(0x01))]));
+    expect(lines[0]).toContain('(713)');
   });
 });

@@ -1,18 +1,54 @@
-import type { ModuleFound, ModulesResult } from './modulesScan';
-import { describeStatusStandard, isActiveFault, readDtcs } from './udsDtc';
+import type { ModuleFound, ModuleIdentity, ModulesResult } from './modulesScan';
+import { describeStatusStandard, isActiveFault, readDtcs, type UdsDtc } from './udsDtc';
 
-/** The two addresses whose job is standard; any other computer is only known by its address. */
-export function moduleName(requestId: string): string {
+/**
+ * What a computer does, in plain words, from the start of the data set name it reports about itself (for example
+ * "EV_DashBoardVDDMQBAB" is the instrument cluster). The prefixes are the ones seen on a 2014 Skoda Octavia (VW group).
+ */
+const PLAIN_BY_DATA_SET: readonly [RegExp, string][] = [
+  [/^EV_ECM/, 'Engine computer'],
+  [/^EV_TCM/, 'Gearbox computer'],
+  [/^EV_Gatew/, 'CAN gateway'],
+  [/^EV_Brake/, 'Brakes (ABS and stability control)'],
+  [/^EV_SteerAssis/, 'Power steering'],
+  [/^EV_BCM/, 'Onboard supply and body control'],
+  [/^EV_DashBoard/, 'Instrument cluster (dashboard)'],
+  [/^EV_Airba/, 'Airbags (SRS)'],
+  [/^EV_ACClima/, 'Air conditioning and heating'],
+  [/^EV_DCUDrive/, 'Driver door electronics'],
+  [/^EV_DCUPasse/, 'Front passenger door electronics'],
+  [/^EV_SeatMemor/, 'Seat memory'],
+  [/^EV_HeadlRegul/, 'Headlight levelling'],
+  [/^EV_MU/, 'Radio and infotainment'],
+  [/^EV_EPH/, 'Parking assistant'],
+  [/^EV_SMLS/, 'Steering column electronics'],
+];
+
+/** The job of a computer in plain words, or null when its data set is not one we know. */
+export function plainModuleRole(identity?: ModuleIdentity): string | null {
+  const dataSet = identity?.dataSet;
+  if (!dataSet) return null;
+  return PLAIN_BY_DATA_SET.find(([re]) => re.test(dataSet))?.[1] ?? null;
+}
+
+/** The two addresses whose job is standard; any other computer is named by what it reports, else only by its address. */
+export function moduleName(requestId: string, identity?: ModuleIdentity): string {
   if (requestId === '7E0') return 'Engine computer';
   if (requestId === '7E1') return 'Gearbox computer';
-  return 'Car computer (name not known)';
+  return plainModuleRole(identity) ?? identity?.name ?? 'Car computer (name not known)';
 }
 
 /** The standard name for the same unit. */
-export function moduleStandardName(requestId: string): string {
+export function moduleStandardName(requestId: string, identity?: ModuleIdentity): string {
   if (requestId === '7E0') return 'Engine control unit (ECU)';
   if (requestId === '7E1') return 'Transmission control unit (TCU)';
-  return 'Control unit (name not known)';
+  return identity?.name ?? 'Control unit (name not known)';
+}
+
+/** "Part 04L906026, data set EV_ECM20TDI": what a unit says about itself besides its name, or null. */
+export function moduleIdentityLine(identity?: ModuleIdentity): string | null {
+  const parts = [identity?.partNumber && `Part ${identity.partNumber}`, identity?.dataSet && `Data set ${identity.dataSet}`].filter(Boolean);
+  return parts.length > 0 ? parts.join(', ') : null;
 }
 
 /** One line on what a unit's fault memory held, for the screen and the report. */
@@ -39,10 +75,10 @@ export function moduleSummary(m: ModuleFound): string {
 
 /** The note in the standard words, for the shared report. */
 export const MODULES_NOTE_STANDARD =
-  'Beta. Reads DTCs from other control units over the CAN bus with UDS service 0x19 (ReadDTCInformation, sub-function 0x02, status mask 0xAF: faults only, not tests that have not finished), after probing request IDs 0x700 to 0x7FF with TesterPresent (0x3E). Most unit names are unknown, so units are listed by address. Some vehicles hide their control units from a plug-in adapter.';
+  'Beta. Reads DTCs from other control units over the CAN bus with UDS service 0x19 (ReadDTCInformation, sub-function 0x02, status mask 0xAF: faults only, not tests that have not finished), after probing request IDs 0x700 to 0x7FF with TesterPresent (0x3E). Units are named from what they report about themselves (service 0x22, identifiers F197, F187, F19E); the rest are listed by address. Some vehicles hide their control units from a plug-in adapter.';
 
 export const MODULES_NOTE =
-  'Beta. This asks the car’s other computers to list their saved problems, the same way a garage tool does. We do not know most of their names, so they are listed by address. Some cars hide their computers from a plug-in scanner.';
+  'Beta. This asks the car’s other computers to list their saved problems, the same way a garage tool does. Each one is named if it tells us its name, and listed by address if not. Some cars hide their computers from a plug-in scanner.';
 
 /** A plain-text report of a control unit scan, in the standard names a garage expects. Never includes the VIN. */
 export function buildModulesReport(r: ModulesResult, vehicle: string | null, now: Date = new Date(r.timestamp)): string {
@@ -57,7 +93,9 @@ export function buildModulesReport(r: ModulesResult, vehicle: string | null, now
   out.push(`${r.modules.length} control unit${r.modules.length === 1 ? '' : 's'} responded${r.cancelled ? ' (stopped early)' : ''}.`);
   for (const m of r.modules) {
     out.push('');
-    out.push(`${moduleStandardName(m.requestId)}  (request ${m.requestId}, response ${m.responseId})`);
+    out.push(`${moduleStandardName(m.requestId, m.identity)}  (request ${m.requestId}, response ${m.responseId})`);
+    const who = moduleIdentityLine(m.identity);
+    if (who) out.push(`  ${who}`);
     if (m.read.kind === 'faults' || m.read.kind === 'partial') {
       const dtcs = readDtcs(m.read);
       if (m.read.kind === 'partial') out.push(`  Incomplete: the reply was cut short (adapter buffer or lost frames). ${dtcs.length} DTC${dtcs.length === 1 ? '' : 's'} received.`);
@@ -74,4 +112,45 @@ export function buildModulesReport(r: ModulesResult, vehicle: string | null, now
   out.push('');
   out.push(MODULES_NOTE_STANDARD);
   return out.join('\n');
+}
+
+/** Computers whose problems matter for safety: a problem happening now in one of these makes the answer "drive carefully". */
+const SAFETY_ROLES = new Set(['Engine computer', 'Gearbox computer', 'Brakes (ABS and stability control)', 'Airbags (SRS)', 'Power steering']);
+export const isSafetyModule = (m: ModuleFound): boolean => SAFETY_ROLES.has(moduleName(m.requestId, m.identity));
+
+/** One computer's problems, split into those happening now and older records it still remembers. */
+export function splitFaults(m: ModuleFound): { now: UdsDtc[]; older: UdsDtc[] } {
+  const all = readDtcs(m.read);
+  return { now: all.filter((d) => isActiveFault(d.status)), older: all.filter((d) => !isActiveFault(d.status)) };
+}
+
+/** The computers that hold at least one problem, those with a problem happening now first. */
+export function modulesWithFaults(r: ModulesResult): ModuleFound[] {
+  return r.modules
+    .filter((m) => readDtcs(m.read).length > 0)
+    .sort((a, b) => Number(splitFaults(b).now.length > 0) - Number(splitFaults(a).now.length > 0));
+}
+
+/**
+ * The other computers for the shared report, kept short: the ones with problems in full, the rest on one line each.
+ * Standard names, since this goes to a garage.
+ */
+export function modulesBriefLines(r: ModulesResult): string[] {
+  if (!r.scannable) return ['  Not read: this vehicle does not use 11-bit CAN, so its other control units were not scanned.'];
+  const out: string[] = [];
+  const withFaults = modulesWithFaults(r);
+  for (const m of withFaults) {
+    const dtcs = readDtcs(m.read);
+    const title = m.identity?.name ? `${moduleStandardName(m.requestId, m.identity)}` : moduleStandardName(m.requestId);
+    out.push(`  ${title} (${m.requestId}): ${dtcs.length} DTC${dtcs.length === 1 ? '' : 's'}${m.read.kind === 'partial' ? ', list incomplete' : ''}`);
+    for (const d of dtcs) {
+      out.push(`    ${d.raw} (${d.sae}) ${isActiveFault(d.status) ? 'active' : 'stored, not active'}: ${describeStatusStandard(d.status).join(', ') || 'no status bits set'}`);
+    }
+  }
+  const clean = r.modules.filter((m) => m.read.kind === 'faults' && readDtcs(m.read).length === 0).map((m) => moduleStandardName(m.requestId, m.identity));
+  if (clean.length > 0) out.push(`  No DTCs stored: ${clean.join('; ')}.`);
+  const silent = r.modules.filter((m) => m.read.kind === 'refused' || m.read.kind === 'none').map((m) => moduleStandardName(m.requestId, m.identity));
+  if (silent.length > 0) out.push(`  Did not share their DTCs: ${silent.join('; ')}.`);
+  if (r.modules.length === 0) out.push('  No other control units answered.');
+  return out;
 }

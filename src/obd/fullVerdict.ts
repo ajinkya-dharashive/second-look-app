@@ -1,5 +1,6 @@
 import type { DtcEntry, Urgency } from '../dtc/dtcDatabase';
-import { TRIM_WARN } from './fullCheck';
+import { ENGINE_ADDRESSES, TRIM_WARN } from './fullCheck';
+import { isSafetyModule, moduleName, modulesWithFaults, splitFaults } from './modulesReport';
 import type { FullCheckResult } from './fullScan';
 import { bySeverity, healthScore, verdict, VerdictLevel } from './health';
 
@@ -230,8 +231,63 @@ function codeFindings(r: FullCheckResult, codes: DtcEntry[]): Finding[] {
   return out;
 }
 
-function conditionFindings(r: FullCheckResult, codes: DtcEntry[]): Finding[] {
+/**
+ * Problems kept by the car's other computers. One finding for each computer that has a problem happening now (brakes, airbags,
+ * steering, engine and gearbox make the answer "drive carefully"; the rest are only a note), and one short note for the older
+ * records the computers still remember. Never "stop": a code alone does not say how serious it is.
+ */
+function moduleFindings(r: FullCheckResult): Finding[] {
+  const m = r.modules;
+  if (!m) return r.modulesNote ? [{ id: 'modules-unread', level: 'note', title: 'The car’s other computers were not read', why: r.modulesNote, action: 'Run the check again if you want them included.', related: [] }] : [];
+  if (!m.scannable) {
+    return [{ id: 'modules-unread', level: 'note', title: 'The car’s other computers were not checked', why: 'This car’s other computers talk in an older way that a plug-in Bluetooth scanner usually cannot reach.', action: 'A workshop tool can read them if you have warning lights.', related: [] }];
+  }
   const out: Finding[] = [];
+  let older = 0;
+  for (const u of modulesWithFaults(m)) {
+    const { now, older: old } = splitFaults(u);
+    older += old.length;
+    if (now.length === 0) continue;
+    const name = moduleName(u.requestId, u.identity);
+    const safety = isSafetyModule(u);
+    out.push({
+      id: `module:${u.requestId}`,
+      level: safety ? 'careful' : 'note',
+      title: `${name}: ${now.length === 1 ? 'a problem is' : `${now.length} problems are`} happening now`,
+      why: safety
+        ? `This computer is reporting ${now.length === 1 ? 'a problem' : 'problems'} right now. It is part of how the car drives, brakes or protects you, so it is worth having looked at.`
+        : `This computer is reporting ${now.length === 1 ? 'a problem' : 'problems'} right now. It is usually not about safety, but it can mean something is not working properly.`,
+      action: safety ? 'Have it checked this week. Mention that the car’s own computer reports it.' : 'Mention it to a workshop at your next visit.',
+      related: now.slice(0, 8).map((d) => d.sae),
+    });
+  }
+  if (older > 0) {
+    out.push({
+      id: 'modules-older',
+      level: 'note',
+      title: `${older} older saved problem${older === 1 ? '' : 's'} in the car’s other computers`,
+      why: 'Computers remember problems that happened before and are not happening now. Low battery voltage or a loose wire often leaves records like this in several computers at once.',
+      action: 'If you notice warning lights or odd behaviour, show this report to a workshop. Otherwise there is nothing to do.',
+      related: [],
+    });
+  }
+  return out;
+}
+
+function conditionFindings(r: FullCheckResult, codes: DtcEntry[]): Finding[] {
+  const out: Finding[] = [...moduleFindings(r)];
+
+  // Other computers answered but the engine's did not: the codes, self-tests and readings below are missing, not clean.
+  if (r.responders.length > 0 && !r.responders.some((a) => ENGINE_ADDRESSES.includes(a))) {
+    out.push({
+      id: 'engine-silent',
+      level: 'careful',
+      title: 'The engine computer did not answer',
+      why: 'Only other computers (such as the gearbox) replied, so the engine’s fault codes, self-tests and sensor readings could not be read. This result is incomplete, not an all-clear.',
+      action: 'Switch the ignition on (the engine can stay off), wait a few seconds, then run the check again.',
+      related: [],
+    });
+  }
 
   if (r.status?.milOn && codes.length === 0) {
     out.push({
@@ -406,6 +462,11 @@ export function fullVerdict(r: FullCheckResult): FullVerdict {
     }
   } else if (level === 'ok' && codes.length === 0 && worst === 'note') {
     advice = `No problems are saved. A few small things are worth knowing, see below. ${ESTIMATE}`;
+  }
+
+  if (level !== 'stop' && findings.some((f) => f.id === 'engine-silent')) {
+    headline = 'Not fully checked';
+    advice = `The engine computer did not answer, so this is not an all-clear. Switch the ignition on and run the check again. ${ESTIMATE}`;
   }
 
   // Codes already cost points through healthScore(); only findings that are not about a code add more.

@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { readinessSummary, responderName, responderStandardName, TRIM_WARN } from '../obd/fullCheck';
-import { NOT_CHECKED } from '../report/sections/notChecked';
+import { NOT_CHECKED, NOT_CHECKED_WITH_MODULES } from '../report/sections/notChecked';
 import type { FullCheckResult } from '../obd/fullScan';
 import { freezeRows, trimNote } from '../obd/freezeFrame';
 import { Collapsible } from './Collapsible';
 import { DtcRow } from './DtcRow';
 import { verdictResultSection } from './FullVerdictCard'; // slot A (plan A)
 import { mode06ResultSections } from './Mode06Card'; // slot F (plan F)
+import { modulesResultSection } from './ModulesCard';
 import { TermLabel } from './TermLabel';
 import { fonts, makeStyles, useTheme } from './theme';
 import { VinCard } from './VinCard'; // slot C (plan C)
@@ -194,9 +195,9 @@ export const coreResultSections: ResultSection[] = [
   {
     id: 'notChecked',
     order: 800,
-    render: (_r, { styles }) => (
+    render: (r, { styles }) => (
       <>
-        <Text style={styles.muted}>{NOT_CHECKED}</Text>
+        <Text style={styles.muted}>{r.modules?.scannable ? NOT_CHECKED_WITH_MODULES : NOT_CHECKED}</Text>
         <Text style={styles.foot}>The shared report uses the standard names a garage expects, and includes the VIN.</Text>
       </>
     ),
@@ -211,4 +212,5 @@ export const RESULT_SECTIONS: ResultSection[] = [
   { id: 'vin', order: 150, render: (r: FullCheckResult) => <VinCard vin={r.vin} /> },
   // --- slot F: Mode 06 test results (plan F) ---
   ...mode06ResultSections,
+  modulesResultSection,
 ].sort((a, b) => a.order - b.order);

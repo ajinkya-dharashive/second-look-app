@@ -3,7 +3,7 @@ import { log } from '../log/logger';
 import { isAdapterError } from './obdParser';
 import { ScanError } from './scanError';
 import { asScanError, connectAdapter, initAdapterOnce, makeAsk } from './session';
-import { FAULT_STATUS_MASK, parseUdsDtcs, parseUnitReply, readDtcs, replyIds, UdsReadResult } from './udsDtc';
+import { FAULT_STATUS_MASK, parseUdsDid, parseUdsDtcs, parseUnitReply, readDtcs, replyIds, UdsReadResult } from './udsDtc';
 
 export interface ModuleFound {
   /** The address the unit was asked on, such as 7B0. */
@@ -13,7 +13,25 @@ export interface ModuleFound {
   /** Whether it answered "are you there" with a normal answer. */
   positive: boolean;
   read: UdsReadResult;
+  /** What the unit says about itself, when it answers the standard identification requests. */
+  identity?: ModuleIdentity;
 }
+
+export interface ModuleIdentity {
+  /** System name (identifier F197), such as "ECM-EngineControl". */
+  name: string | null;
+  /** Part number (F187). */
+  partNumber: string | null;
+  /** Data set name (F19E). */
+  dataSet: string | null;
+}
+
+/** The standard identification numbers asked of each unit: the key in `ModuleIdentity` and the identifier. */
+const IDENTITY_DIDS: readonly [keyof ModuleIdentity, string][] = [
+  ['name', 'F197'],
+  ['partNumber', 'F187'],
+  ['dataSet', 'F19E'],
+];
 
 export interface ModulesResult {
   timestamp: number;
@@ -38,6 +56,16 @@ export function candidateIds(): string[] {
   const ids: number[] = [];
   for (let i = 0x7e0; i <= 0x7e7; i++) ids.push(i);
   for (let i = 0x700; i <= 0x7ff; i++) if (!skip.has(i) && !(i >= 0x7e0 && i <= 0x7e7)) ids.push(i);
+  return ids.map((n) => n.toString(16).toUpperCase());
+}
+
+/**
+ * The addresses car makers actually use, for a quicker scan: 7E0 to 7E7, 700 to 71F, 740 to 77F and 7F0 to 7F7. About
+ * half of the whole range, and it holds every computer found on the VW-group car this was built against.
+ */
+export function quickCandidateIds(): string[] {
+  const ids: number[] = [];
+  for (const [from, to] of [[0x7e0, 0x7e7], [0x700, 0x71f], [0x740, 0x77f], [0x7f0, 0x7f7]]) for (let i = from; i <= to; i++) ids.push(i);
   return ids.map((n) => n.toString(16).toUpperCase());
 }
 
@@ -71,6 +99,8 @@ export async function scanModules(
   signal?: AbortSignal,
   /** Fires when the owner leaves the screen: everything stops and the adapter is let go. */
   leave?: AbortSignal,
+  /** `quick` looks only at the usual address ranges, so it finishes in about a minute instead of two. */
+  options: { quick?: boolean } = {},
 ): Promise<ModulesResult> {
   try {
     log('scan', 'module scan started');
@@ -96,7 +126,7 @@ export async function scanModules(
     await ask('ATCM700');
     await ask('ATST32');
 
-    const ids = candidateIds();
+    const ids = options.quick ? quickCandidateIds() : candidateIds();
     let probed = 0;
     const found: { requestId: string; responseId: string; positive: boolean }[] = [];
     let cancelled = false;
@@ -130,7 +160,11 @@ export async function scanModules(
       const raw = await ask(`1902${FAULT_STATUS_MASK}`, 4000);
       const read = parseUdsDtcs(raw);
       log('scan', `module scan: ${f.requestId} faults: ${read.kind === 'faults' || read.kind === 'partial' ? `${readDtcs(read).length}${read.kind === 'partial' ? ' (list cut short)' : ''}` : read.kind}`);
-      modules.push({ ...f, read });
+      // Still addressed to this unit, with the flow control set: ask it for its own name.
+      const identity: ModuleIdentity = { name: null, partNumber: null, dataSet: null };
+      for (const [key, did] of IDENTITY_DIDS) identity[key] = parseUdsDid(await ask(`22${did}`, 2500), did);
+      log('scan', `module scan: ${f.requestId} identity: name "${identity.name ?? ''}", part "${identity.partNumber ?? ''}", data set "${identity.dataSet ?? ''}"`);
+      modules.push({ ...f, read, identity });
       await ask('ATFCSM0');
       await ask('ATCRA');
     }

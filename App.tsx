@@ -65,6 +65,7 @@ import { BatteryScreen, VoltageRead } from './src/ui/BatteryScreen';
 import { FullCheckOutcome, FullCheckScreen } from './src/ui/FullCheckScreen';
 import { LiveScreen } from './src/ui/LiveScreen';
 import { runFullCheck } from './src/obd/fullScan';
+import { runFullCheckAll } from './src/obd/fullCheckAll';
 import { withAdapter } from './src/obd/session';
 import { ModulesOutcome, ModulesScreen } from './src/ui/ModulesScreen';
 import { scanModules } from './src/obd/modulesScan';
@@ -476,7 +477,7 @@ function AppContent() {
   }
 
   const runFullCheckNow = async (onStep: Parameters<typeof runFullCheck>[2], leave: AbortSignal): Promise<FullCheckOutcome> => {
-    const outcome = await outcomeOf((t) => runFullCheck(t, lookupDtc, onStep, leave));
+    const outcome = await outcomeOf((t) => runFullCheckAll(t, lookupDtc, onStep, leave));
     if ('result' in outcome) rememberCheck({ kind: 'full', timestamp: outcome.result.timestamp, result: outcome.result });
     return outcome;
   };

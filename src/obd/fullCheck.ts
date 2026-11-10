@@ -149,7 +149,9 @@ export const pidHex = (pid: number) => pid.toString(16).padStart(2, '0').toUpper
 /** Decodes one live reading from a Mode 01 reply, or null when the car had nothing to give. */
 export function decodeLive(raw: string, p: LivePid): number | null {
   const b = dataBytes(raw, `41${pidHex(p.pid)}`);
-  const value = b ? p.decode(b) : null;
+  let value = b ? p.decode(b) : null;
+  // A control unit that does not own this reading (a gearbox computer, say) can answer 0. A car's supply is never under 6 V or over 20 V.
+  if (p.pid === 0x42 && value !== null && (value < 6 || value > 20)) value = null;
   // The raw reply next to what we made of it, so it can be set against another app's reading of the same PID.
   log('data', `01${pidHex(p.pid)} ${p.label} (${p.standard}) raw "${visible(raw.trim())}" -> ${value === null ? 'no value' : `${value} ${p.unit}`}`);
   return value;
@@ -239,6 +241,59 @@ export function parsePerformanceTracking(raw: string): PerformanceTracking | nul
   for (let k = i + 4; k + 2 <= hex.length; k += 2) b.push(parseInt(hex.slice(k, k + 2), 16));
   if (b.length < 1 || b[0] < 2 || b.length < 1 + b[0] * 2) return null;
   return { obdConditions: b[1] * 256 + b[2], ignitionCycles: b[3] * 256 + b[4] };
+}
+
+// --- Replies from several control units ---
+
+/** Response addresses of the engine computer: 11-bit and 29-bit. */
+export const ENGINE_ADDRESSES: readonly string[] = ['7E8', '18DAF110'];
+
+// A frame printed with headers on: the sender's address, then 2 to 8 data bytes.
+const ADDRESSED_FRAME = /^([0-9A-F]{8}|[0-9A-F]{3})((?:\s+[0-9A-F]{2}){2,8})$/;
+
+/**
+ * Splits a reply read with headers on into one message per control unit: "7E8 06 41 00 98 3B 80 13" becomes
+ * { address: "7E8", hex: "41 00 98 3B 80 13" }. Several frames from one unit (first frame, then "21", "22" ...) are joined
+ * and cut to the length the unit promised, and "response pending" notes are dropped. Without headers the frames of two
+ * units are interleaved and cannot be told apart, which is why the check reads with headers on.
+ */
+export function unitPayloads(raw: string): { address: string; hex: string }[] {
+  const units = new Map<string, { bytes: number[]; expected: number | null }>();
+  for (const line of raw.toUpperCase().split(/[\r\n]+/)) {
+    const m = ADDRESSED_FRAME.exec(line.trim());
+    if (!m) continue;
+    const b = m[2].trim().split(/\s+/).map((h) => parseInt(h, 16));
+    let u = units.get(m[1]);
+    if (!u) units.set(m[1], (u = { bytes: [], expected: null }));
+    const kind = b[0] >> 4;
+    if (kind === 0) {
+      const single = b.slice(1, 1 + (b[0] & 0xf));
+      if (single[0] === 0x7f && single[2] === 0x78) continue;
+      u.bytes.push(...single);
+    } else if (kind === 1) {
+      u.expected = ((b[0] & 0xf) << 8) | b[1];
+      u.bytes.push(...b.slice(2));
+    } else if (kind === 2) u.bytes.push(...b.slice(1));
+  }
+  return [...units].map(([address, u]) => ({
+    address,
+    hex: u.bytes
+      .slice(0, u.expected ?? u.bytes.length)
+      .map((n) => n.toString(16).padStart(2, '0').toUpperCase())
+      .join(' '),
+  }));
+}
+
+/**
+ * One message from a headers-on reply, in the plain form the parsers read. `engine` takes the engine computer's answer
+ * (or the first unit's when it did not answer); `all` gives every unit's message on its own line, for fault codes.
+ * A reply with no addressed frames ("NO DATA", an error, a headers-off reply) comes back unchanged.
+ */
+export function replyFrom(raw: string, which: 'engine' | 'all'): string {
+  const units = unitPayloads(raw);
+  if (units.length === 0) return raw;
+  if (which === 'all') return units.map((u) => u.hex).join('\r');
+  return (units.find((u) => ENGINE_ADDRESSES.includes(u.address)) ?? units[0]).hex;
 }
 
 // --- Which control units answered ---

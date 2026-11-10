@@ -1,7 +1,7 @@
 import { responderStandardName, readinessSummaryStandard, TRIM_WARN } from '../../obd/fullCheck';
 import { trimNoteStandard } from '../../obd/freezeFrame';
 import type { FullCheckResult } from '../../obd/fullScan';
-import { NOT_CHECKED_STANDARD } from './notChecked';
+import { NOT_CHECKED_STANDARD, NOT_CHECKED_WITH_MODULES_STANDARD } from './notChecked';
 import type { ReportSection } from './types';
 
 const codeLine = (e: { code: string; short_description: string }) => `  ${e.code}  ${e.short_description}`;
@@ -81,5 +81,5 @@ export const coreSections: ReportSection[] = [
       return out;
     },
   },
-  { id: 'notChecked', order: 900, text: () => [NOT_CHECKED_STANDARD] },
+  { id: 'notChecked', order: 900, text: (r) => [r.modules?.scannable ? NOT_CHECKED_WITH_MODULES_STANDARD : NOT_CHECKED_STANDARD] },
 ];

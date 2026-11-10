@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import type { DtcEntry } from '../dtc/dtcDatabase';
-import { MODULES_NOTE, moduleName, moduleStandardName, moduleSummary } from '../obd/modulesReport';
+import { MODULES_NOTE, moduleIdentityLine, moduleName, moduleStandardName, moduleSummary } from '../obd/modulesReport';
 import type { ModulesResult } from '../obd/modulesScan';
 import { describeStatus, describeStatusStandard, isActiveFault, readDtcs } from '../obd/udsDtc';
 import { Collapsible, ExpandAll } from './Collapsible';
@@ -44,8 +44,8 @@ export function ModulesResultView({ result, lookup }: { result: ModulesResult; l
         return (
           <Collapsible
             key={m.requestId}
-            plain={moduleName(m.requestId)}
-            standard={moduleStandardName(m.requestId)}
+            plain={moduleName(m.requestId, m.identity)}
+            standard={moduleStandardName(m.requestId, m.identity)}
             summary={
               m.read.kind === 'faults'
                 ? n === 0
@@ -61,6 +61,7 @@ export function ModulesResultView({ result, lookup }: { result: ModulesResult; l
             onToggle={() => setOpen((o) => ({ ...o, [m.requestId]: !o[m.requestId] }))}
           >
             <Text style={styles.muted}>Address {m.responseId}</Text>
+            {moduleIdentityLine(m.identity) && <Text style={styles.muted}>{moduleIdentityLine(m.identity)}</Text>}
             <Text style={styles.body}>{moduleSummary(m)}</Text>
             {readDtcs(m.read).map((d) => {
                 const entry = lookup(d.sae);

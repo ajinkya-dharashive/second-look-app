@@ -1,4 +1,4 @@
-import { describeStatus, describeStatusStandard, isActiveFault, isRealFault, parseUdsDtcs, parseUnitReply, readDtcs } from './udsDtc';
+import { describeStatus, describeStatusStandard, isActiveFault, isRealFault, parseUdsDid, parseUdsDtcs, parseUnitReply, readDtcs } from './udsDtc';
 
 describe('parseUdsDtcs', () => {
   test('reads one fault with its status', () => {
@@ -82,9 +82,12 @@ describe('status bits', () => {
     expect(describeStatus(0x09)).toEqual(['happening now', 'confirmed']);
     expect(describeStatus(0xaf)).toEqual(['happening now', 'happened on this drive', 'noticed, not yet confirmed', 'confirmed', 'happened since last erased', 'asked for a warning light']);
   });
-  test('active means failing now or confirmed', () => {
-    expect(isActiveFault(0x08)).toBe(true);
+  test('active means failing now, failed this drive, or pending; confirmed alone is an older record', () => {
     expect(isActiveFault(0x01)).toBe(true);
+    expect(isActiveFault(0x02)).toBe(true);
+    expect(isActiveFault(0x2c)).toBe(true); // pending + confirmed + failed since cleared (an engine fault seen live)
+    expect(isActiveFault(0x08)).toBe(false);
+    expect(isActiveFault(0x28)).toBe(false);
     expect(isActiveFault(0x20)).toBe(false);
   });
 });
@@ -104,4 +107,25 @@ describe('parseUnitReply', () => {
     expect(parseUnitReply('')).toBeNull();
   });
   test('takes the first line when several units answer', () => expect(parseUnitReply('7E8 02 7E 00\r7E9 02 7E 00')?.responseId).toBe('7E8'));
+});
+
+describe('parseUdsDid', () => {
+  const bytes = (s: string) => [...s].map((c) => c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')).join(' ');
+
+  test('reads a name from a multi-frame reply with headers on', () => {
+    // 62 F1 97 + "ECM-EngineControl" (17 characters) = 20 bytes
+    const raw = `7E8 10 14 62 F1 97 ${bytes('ECM')}\r7E8 21 ${bytes('-Engine')}\r7E8 22 ${bytes('Control')}`;
+    expect(parseUdsDid(raw, 'F197')).toBe('ECM-EngineControl');
+  });
+
+  test('reads a short reply', () => {
+    // 62 F1 87 + "5Q0907" = 9 bytes, so it needs a first frame and one more.
+    expect(parseUdsDid(`77A 10 09 62 F1 87 ${bytes('5Q0')}\r77A 21 ${bytes('907')} AA AA AA`, 'F187')).toBe('5Q0907');
+  });
+
+  test('a refusal, silence or a reply for another identifier is null', () => {
+    expect(parseUdsDid('77A 03 7F 22 31', 'F197')).toBeNull();
+    expect(parseUdsDid('NO DATA', 'F197')).toBeNull();
+    expect(parseUdsDid(`7E8 06 62 F1 87 ${bytes('AB')}`, 'F197')).toBeNull();
+  });
 });

@@ -1,7 +1,7 @@
 import { ObdTransport } from '../ble/transport';
 import type { DtcEntry } from '../dtc/dtcDatabase';
 import { log } from '../log/logger';
-import { decodeLive, LIVE_PIDS, MonitorStatus, parseCalibrationId, parseEcuName, parseMonitorStatus, parsePerformanceTracking, parseResponders, parseSupportedPids, parseVin, pidHex } from './fullCheck';
+import { decodeLive, LIVE_PIDS, replyFrom, MonitorStatus, parseCalibrationId, parseEcuName, parseMonitorStatus, parsePerformanceTracking, parseResponders, parseSupportedPids, parseVin, pidHex } from './fullCheck';
 import { EXTRA_TIMEOUT_MS, FreezeFrame, readFreezeFrame } from './freezeRead';
 import { readMode06 } from './mode06';
 import type { Mode06Result } from './mode06Types';
@@ -9,7 +9,7 @@ import { isAdapterError, parseAdapterVoltage, parseDtcs } from './obdParser';
 import { ScanError } from './scanError';
 import { asScanError, connectAdapter, initAdapterOnce, makeAsk } from './session';
 
-export type FullStepId = 'connect' | 'supported' | 'readiness' | 'mode06' | 'codes' | 'live' | 'info' | 'units';
+export type FullStepId = 'connect' | 'supported' | 'readiness' | 'mode06' | 'codes' | 'live' | 'info' | 'units' | 'modules';
 
 export const FULL_STEPS: readonly { id: FullStepId; title: string }[] = [
   { id: 'connect', title: 'Connecting to your scanner' },
@@ -20,6 +20,7 @@ export const FULL_STEPS: readonly { id: FullStepId; title: string }[] = [
   { id: 'live', title: 'Reading the sensors' },
   { id: 'info', title: 'Reading the car’s identity' },
   { id: 'units', title: 'Listing the control units that answered' },
+  { id: 'modules', title: 'Asking the car’s other computers for their problems' },
 ];
 
 export interface LiveReading {
@@ -51,6 +52,10 @@ export interface FullCheckResult {
   mode06?: import('./mode06Types').Mode06Result;
   /** What the VIN says about the car. Filled by the VIN plan. */
   vinInfo?: import('../vehicle/vinTypes').VinInfo;
+  /** The car's other computers (brakes, airbags, dashboard and so on) and the problems each one keeps. Absent when they were not read. */
+  modules?: import('./modulesScan').ModulesResult;
+  /** Why the other computers were not read, when they were asked for and it failed. */
+  modulesNote?: string;
   /** Spare, for anything unforeseen. */
   extra?: Record<string, unknown>;
 }
@@ -82,14 +87,18 @@ export async function runFullCheck(
 
     // After three requests in a row go unanswered, the link is treated as lost.
     const ask = makeAsk(t, 3, EXTRA_TIMEOUT_MS, leave);
+    // Headers on, so each reply says which control unit sent it. Without them two units' replies are mixed together, and the
+    // engine computer's readings, identity and self-tests could be taken from the gearbox computer's answer instead.
+    await ask('ATH1');
+    const askUnit = async (command: string, timeoutMs?: number) => replyFrom(await ask(command, timeoutMs), 'engine');
 
     onStep('supported');
-    const first = await ask('0100', FIRST_REQUEST_MS);
+    const first = await askUnit('0100', FIRST_REQUEST_MS);
     if (isAdapterError(first)) throw new ScanError('init', 'Adapter could not reach the car');
     const supported: number[] = [];
     let range = parseSupportedPids(first, 0x00);
     for (const base of [0x00, 0x20, 0x40, 0x60]) {
-      if (base > 0) range = parseSupportedPids(await ask(`01${pidHex(base)}`), base);
+      if (base > 0) range = parseSupportedPids(await askUnit(`01${pidHex(base)}`), base);
       if (!range) break;
       supported.push(...range);
       // The last PID of a range says whether another range follows.
@@ -98,13 +107,13 @@ export async function runFullCheck(
     log('scan', `full check supported: ${supported.length} readings`);
 
     onStep('readiness');
-    const status = parseMonitorStatus(await ask('0101'));
+    const status = parseMonitorStatus(await askUnit('0101'));
 
     onStep('mode06');
     // Many cars do not do Mode 06. That is a normal answer, so nothing here may fail the check (only a lost link or Leave does).
     let mode06: Mode06Result | undefined;
     try {
-      mode06 = await readMode06(ask, EXTRA_TIMEOUT_MS);
+      mode06 = await readMode06(askUnit, EXTRA_TIMEOUT_MS);
     } catch (e) {
       if (e instanceof ScanError) throw e;
       log('scan', `full check mode 06 skipped: ${(e as Error).message}`);
@@ -113,35 +122,38 @@ export async function runFullCheck(
     log('scan', `full check mode 06: ${mode06.supported ? `${mode06.tests.length} tests` : 'not supported'}`);
 
     onStep('codes');
-    const toEntries = (raw: string, header: string) => parseDtcs(raw, header).map((c) => lookup(c));
+    // Every unit's own list of codes, one message per unit.
+    const toEntries = (raw: string, header: string) => parseDtcs(replyFrom(raw, 'all'), header).map((c) => lookup(c));
     const stored = toEntries(await ask('03'), '43');
     const pending = toEntries(await ask('07'), '47');
     const permanent = toEntries(await ask('0A'), '4A');
     // Also when the warning light is on but no code is saved: the car may still hold a frame.
+    // The freeze frame reader sends its own requests and reads them without headers.
+    await ask('ATH0');
     const freeze = stored.length > 0 || status?.milOn ? await readFreezeFrame(t) : null;
+    await ask('ATH1');
     log('scan', `full check codes: stored ${stored.length}, pending ${pending.length}, permanent ${permanent.length}`);
 
     onStep('live');
     const wanted = LIVE_PIDS.filter((p) => (supported.length > 0 ? supported.includes(p.pid) : BASIC_PIDS.includes(p.pid)));
     const live: LiveReading[] = [];
     for (const p of wanted) {
-      const value = decodeLive(await ask(`01${pidHex(p.pid)}`), p);
+      const value = decodeLive(await askUnit(`01${pidHex(p.pid)}`), p);
       if (value !== null) live.push({ pid: p.pid, label: p.label, standard: p.standard, unit: p.unit, value });
     }
 
     onStep('info');
-    const vin = parseVin(await ask('0902', INFO_TIMEOUT_MS));
-    const calibrationId = parseCalibrationId(await ask('0904', INFO_TIMEOUT_MS));
-    const ecuName = parseEcuName(await ask('090A', INFO_TIMEOUT_MS));
-    const tracking = parsePerformanceTracking(await ask('0908', INFO_TIMEOUT_MS));
+    const vin = parseVin(await askUnit('0902', INFO_TIMEOUT_MS));
+    const calibrationId = parseCalibrationId(await askUnit('0904', INFO_TIMEOUT_MS));
+    const ecuName = parseEcuName(await askUnit('090A', INFO_TIMEOUT_MS));
+    const tracking = parsePerformanceTracking(await askUnit('0908', INFO_TIMEOUT_MS));
     const batteryVolts = parseAdapterVoltage(await ask('ATRV'));
     const extra: Record<string, unknown> = {};
     if (ecuName) extra.ecuName = ecuName;
     if (tracking) extra.performanceTracking = tracking;
 
     onStep('units');
-    // With headers on, each reply starts with the address of the unit that sent it.
-    await ask('ATH1');
+    // Headers are still on, so each reply starts with the address of the unit that sent it.
     const responders = parseResponders(await ask('0100', EXTRA_TIMEOUT_MS));
     await ask('ATH0');
 
