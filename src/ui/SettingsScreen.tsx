@@ -8,6 +8,7 @@ import { Garage } from '../storage/garage';
 import { initials, Profile } from '../storage/profileStore';
 import { vehicleLabel } from '../storage/vehicleStore';
 import { Icon, IconName } from './icons';
+import { ShareButton } from './IconButton';
 import { fonts, makeStyles, ThemeMode, useTheme } from './theme';
 
 interface Props {
@@ -23,6 +24,7 @@ interface Props {
   onOpenDocuments: () => void;
   onOpenBattery: () => void;
   onOpenFullCheck: () => void;
+  onOpenLive: () => void;
   onOpenModules: () => void;
   onOpenBackup: () => void;
   onOpenHelp: () => void;
@@ -41,7 +43,7 @@ const MODES: { key: ThemeMode; label: string }[] = [
 ];
 
 /** Menu of settings pages. Each row opens its own page, like the Code library. */
-export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, onOpenVehicles, onOpenLibrary, onOpenManageAi, onOpenService, onOpenHistory, onOpenDocuments, onOpenBattery, onOpenFullCheck, onOpenModules, onOpenBackup, onOpenHelp, onOpenPrivacy, onOpenAbout, onEnableReminders, historyCount, onShareReport }: Props) {
+export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, onOpenVehicles, onOpenLibrary, onOpenManageAi, onOpenService, onOpenHistory, onOpenDocuments, onOpenBattery, onOpenFullCheck, onOpenLive, onOpenModules, onOpenBackup, onOpenHelp, onOpenPrivacy, onOpenAbout, onEnableReminders, historyCount, onShareReport }: Props) {
   const styles = useStyles();
   const { mode, setMode } = useTheme();
   const count = garage.vehicles.length;
@@ -92,6 +94,7 @@ export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, on
         <Text style={styles.sectionLabel}>TOOLS</Text>
         <View style={styles.group}>
           <MenuRow icon="activity" title="Full check" sub="Health tests, every saved problem, sensors and who made the car" onPress={onOpenFullCheck} />
+          <MenuRow icon="gauge" title="Live data" sub="Watch readings from the car as they change, and record them" onPress={onOpenLive} />
           <MenuRow icon="engine" title="Other car computers (beta)" sub="Brakes, airbags, steering and more: the problems each one has saved" onPress={onOpenModules} />
           <MenuRow icon="battery" title="Battery check" sub="Is it the battery or the charging? Test in a minute" onPress={onOpenBattery} />
           <MenuRow icon="book" title="Code library" sub="Fault codes and dashboard warning lights" onPress={onOpenLibrary} />
@@ -146,9 +149,7 @@ export function SettingsScreen({ profile, garage, activeLabel, onOpenProfile, on
             {lines} log lines of Bluetooth/WiFi traffic and scan steps. The report has no name, email, chassis or engine number.
           </Text>
           <View style={styles.chips}>
-            <Pressable hitSlop={2} onPress={onShareReport} accessibilityRole="button" style={[styles.chip, styles.chipOn]}>
-              <Text style={[styles.chipText, styles.chipTextOn]}>Share report</Text>
-            </Pressable>
+            <ShareButton label="Share report" onPress={onShareReport} />
             <Pressable hitSlop={2}
               onPress={() => clearLog().then(() => refresh((n) => n + 1))}
               accessibilityRole="button"

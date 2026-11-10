@@ -49,6 +49,8 @@ import { Header } from './src/ui/Header';
 import { Toast } from './src/ui/Toast';
 import { HistoryScreen } from './src/ui/HistoryScreen';
 import { CheckDetailScreen } from './src/ui/CheckDetailScreen';
+import { loadLiveLogs, LiveLogSession, saveLiveLogs, withoutSessions } from './src/storage/liveLogStore';
+import { shareLiveCsv } from './src/live/liveShare';
 import { checkKey, loadChecks, removeChecks, SavedCheck, saveChecks, withCheck, worthSaving } from './src/storage/checkStore';
 import { clearConfirmText, deleteConfirmText, deleteConfirmTitle } from './src/obd/clearText';
 import { ResultsScreen } from './src/ui/ResultsScreen';
@@ -178,6 +180,16 @@ function AppContent() {
     else if (result === 'failed') showToast("Couldn't share the report. Try again.");
   }
   const [screen, setScreen] = useState<Screen>('scan');
+  // Live recordings, shown in History. Reloaded each time History opens, since the Live screen saves them itself.
+  const [recordings, setRecordings] = useState<LiveLogSession[]>([]);
+  useEffect(() => {
+    if (screen === 'history') loadLiveLogs().then(setRecordings);
+  }, [screen]);
+  async function shareRecording(s: LiveLogSession) {
+    const r = await shareLiveCsv(s);
+    if (r === 'copied') showToast('Copied to your clipboard');
+    else if (r === 'failed') showToast("Couldn't share the file. Try again.");
+  }
   const [assistantCtx, setAssistantCtx] = useState<ChatContext>(NO_CONTEXT);
   const [assistantReturn, setAssistantReturn] = useState<Screen | null>(null);
   const [assistantStarter, setAssistantStarter] = useState<string | undefined>(undefined);
@@ -648,12 +660,18 @@ function AppContent() {
   }
 
   /** Removes the chosen History entries after a question. */
-  async function deleteEntries(chosen: { scans: number[]; checks: string[] }) {
-    const n = chosen.scans.length + chosen.checks.length;
+  async function deleteEntries(chosen: { scans: number[]; checks: string[]; recordings: number[] }) {
+    const n = chosen.scans.length + chosen.checks.length + chosen.recordings.length;
     if (n === 0) return;
     if (!(await ask(deleteConfirmTitle(n), deleteConfirmText(n), 'Delete'))) return;
     deleteScans(chosen.scans);
     deleteChecks(chosen.checks);
+    if (chosen.recordings.length > 0) {
+      // Read the stored list again: the Live screen may have saved a recording since this one loaded.
+      const next = withoutSessions(await loadLiveLogs(), chosen.recordings);
+      setRecordings(next);
+      saveLiveLogs(next).catch(() => {});
+    }
     showToast(n === 1 ? 'Deleted' : `${n} entries deleted`);
   }
 
@@ -711,7 +729,7 @@ function AppContent() {
               const v = garage.vehicles.find((x) => x.id === id);
               if (v) openVehicleForm(v, 'scan', false);
             }}
-            onOpenLibrary={() => openPage('library', 'scan')}
+            onOpenBattery={() => openPage('battery', 'scan')}
             renewals={renewals}
             serviceDue={visibleDue(serviceDue, dismissed)}
             onDismissService={dismissServiceDue}
@@ -752,6 +770,8 @@ function AppContent() {
           <HistoryScreen
             history={history}
             checks={checks}
+            recordings={recordings}
+            onShareRecording={shareRecording}
             vehicles={garage.vehicles}
             onOpen={(s) => openDetail(s, null, 'settings', true)}
             onOpenCheck={(c) => {
@@ -799,6 +819,7 @@ function AppContent() {
             onOpenDocuments={() => openPage('documents', 'settings')}
             onOpenBattery={() => openPage('battery', 'settings')}
             onOpenFullCheck={() => openPage('fullCheck', 'settings')}
+            onOpenLive={() => openPage('live', 'settings')}
             onOpenModules={() => openPage('modules', 'settings')}
             onOpenBackup={() => openPage('backup', 'settings')}
             onOpenHelp={() => openPage('help', 'settings')}

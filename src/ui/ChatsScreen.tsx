@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
+import { DeleteButton } from './IconButton';
 import { parseChatId, SavedChat } from '../ai/chatHistory';
 import { deleteChat, listChats } from '../ai/chatStore';
 import { ScanResult } from '../obd/scanner';
@@ -72,15 +73,7 @@ export function ChatsScreen({ history, onOpen }: Props) {
                 {describe(chat, history)}
               </Text>
             </Pressable>
-            <Pressable
-              onPress={() => confirmDelete(chat)}
-              accessibilityRole="button"
-              accessibilityLabel={`Delete chat: ${chat.title}`}
-              hitSlop={8}
-              style={styles.del}
-            >
-              <Text style={styles.delText}>Delete</Text>
-            </Pressable>
+            <DeleteButton label={`Delete chat: ${chat.title}`} onPress={() => confirmDelete(chat)} />
           </View>
         ))}
       </View>
@@ -100,7 +93,5 @@ const useStyles = makeStyles((t) => {
     main: { flex: 1, gap: 3 },
     title: { fontFamily: fonts.uiBold, fontSize: 16, color: c.text },
     sub: { fontFamily: fonts.ui, fontSize: 14, color: c.muted },
-    del: { paddingVertical: 6, paddingHorizontal: 4 },
-    delText: { fontFamily: fonts.mono, fontSize: 12, color: c.danger },
   };
 });

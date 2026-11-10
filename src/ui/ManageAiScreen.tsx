@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 import { Pressable } from './Pressable';
+import { DeleteButton } from './IconButton';
 import { clearAllChats, countChats } from '../ai/chatStore';
 import { formatSize } from '../ai/models';
 import { useAiModel } from '../ai/useAiModel';
@@ -87,10 +88,10 @@ export function ManageAiScreen() {
           )}
           {onDevice && (
             <>
-              <Pressable onPress={confirmDeleteModel} accessibilityRole="button" style={styles.danger}>
-                <Text style={styles.dangerText}>Delete model</Text>
-              </Pressable>
-              <Text style={styles.sub}>Delete it to choose a different model.</Text>
+              <View style={styles.iconRow}>
+                <DeleteButton label="Delete model" onPress={confirmDeleteModel} />
+                <Text style={[styles.sub, { flex: 1 }]}>Delete it to choose a different model.</Text>
+              </View>
             </>
           )}
           {error && <Text style={styles.error}>{error}</Text>}
@@ -107,15 +108,9 @@ export function ManageAiScreen() {
           <Text style={styles.sub}>
             {chatCount == null ? 'Counting…' : chatCount === 0 ? 'No saved chats' : `${chatCount} saved chat${chatCount > 1 ? 's' : ''}`}
           </Text>
-          <Pressable
-            onPress={confirmDeleteChats}
-            disabled={!chatCount}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !chatCount }}
-            style={[styles.danger, !chatCount && styles.disabled]}
-          >
-            <Text style={styles.dangerText}>Delete all chats</Text>
-          </Pressable>
+          <View style={styles.iconRow}>
+            <DeleteButton label="Delete all chats" onPress={confirmDeleteChats} disabled={!chatCount} />
+          </View>
         </View>
 
         <Text style={styles.note}>The model and your chats stay on this device. Nothing is sent anywhere.</Text>
@@ -141,8 +136,7 @@ const useStyles = makeStyles((t) => {
     primaryText: { fontFamily: fonts.uiBold, fontSize: 15, color: c.onLime },
     secondary: { borderColor: c.line, borderWidth: 1, backgroundColor: c.raised, borderRadius: 999, paddingVertical: 11, alignItems: 'center' },
     secondaryText: { fontFamily: fonts.mono, fontSize: 14, color: c.text },
-    danger: { borderColor: c.danger, borderWidth: 1, borderRadius: 999, paddingVertical: 11, alignItems: 'center' },
-    dangerText: { fontFamily: fonts.uiBold, fontSize: 15, color: c.danger },
+    iconRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     disabled: { opacity: 0.4 },
     error: { fontFamily: fonts.ui, fontSize: 14, color: c.danger },
     note: { fontFamily: fonts.ui, fontSize: 12, color: c.muted, textAlign: 'center', marginTop: 6 },

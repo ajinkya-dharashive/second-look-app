@@ -23,6 +23,11 @@ export function withSession(list: LiveLogSession[], s: LiveLogSession): LiveLogS
   return [trimSession(s), ...list.filter((x) => x.startedAt !== s.startedAt)].slice(0, MAX_SESSIONS);
 }
 
+/** The list without the sessions started at any of the given moments. */
+export function withoutSessions(list: LiveLogSession[], startedAt: number[]): LiveLogSession[] {
+  return list.filter((x) => !startedAt.includes(x.startedAt));
+}
+
 export function cleanSessions(raw: unknown): LiveLogSession[] {
   if (!Array.isArray(raw)) return [];
   return raw

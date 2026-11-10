@@ -3,7 +3,8 @@ import { Alert, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import { PRIVACY, PRIVACY_POLICY_URL } from '../info/content';
 import { wipeAllData } from '../storage/wipeData';
 import { Pressable } from './Pressable';
-import { fonts, makeStyles } from './theme';
+import { Icon } from './icons';
+import { fonts, makeStyles, useTheme } from './theme';
 
 interface Props {
   /** Called after everything is deleted, so the app reloads what it shows. */
@@ -12,6 +13,7 @@ interface Props {
 
 /** Plain-words account of what the app keeps, what leaves the phone, and a way to delete it all. */
 export function PrivacyScreen({ onDeleted }: Props) {
+  const { colors } = useTheme();
   const styles = useStyles();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -68,6 +70,7 @@ export function PrivacyScreen({ onDeleted }: Props) {
           <Text style={styles.cardTitle}>Delete my data</Text>
           <Text style={styles.body}>Remove everything Second Look has saved on this phone in one step. Make a backup first if you may want it back.</Text>
           <Pressable accessibilityRole="button" disabled={busy} onPress={confirmDelete} style={[styles.danger, busy && styles.off]}>
+            <Icon name="trash" size={18} color={colors.danger} />
             <Text style={styles.dangerText}>{busy ? 'Deleting…' : 'Delete all my data'}</Text>
           </Pressable>
         </View>
@@ -89,7 +92,7 @@ const useStyles = makeStyles((t) => {
     body: { fontFamily: fonts.ui, fontSize: 15, lineHeight: 23, color: c.text },
     outlined: { borderColor: c.line, borderWidth: 1, borderRadius: 11, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
     outlinedText: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
-    danger: { borderColor: c.danger, borderWidth: 1, borderRadius: 11, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+    danger: { borderColor: c.danger, borderWidth: 1, borderRadius: 11, minHeight: 48, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
     dangerText: { fontFamily: fonts.uiBold, fontSize: 16, color: c.danger },
     off: { opacity: 0.4 },
     note: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21, color: c.text, backgroundColor: c.raised, borderRadius: 12, padding: 12 },

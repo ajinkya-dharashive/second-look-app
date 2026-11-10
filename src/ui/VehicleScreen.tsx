@@ -6,6 +6,7 @@ import { decodeVin } from '../vehicle/vinDecode';
 import { fieldsFilled, mergeVinIntoVehicle, peekPendingVin, takePendingVin } from '../vehicle/vinFill';
 import { decodeOnline, loadOnlineEnabled, ONLINE_LABEL, saveOnlineEnabled } from '../vehicle/vinOnline';
 import { Pressable } from './Pressable';
+import { DeleteButton } from './IconButton';
 import { daysUntil, describeExpiry, expiryStatus, formatDate, maskDate, parseDate, REMINDER_DAYS } from '../reminders/expiry';
 import { SyncResult } from '../reminders/notifications';
 import { formatKm, parseKm } from '../service/serviceLog';
@@ -338,9 +339,9 @@ export function VehicleScreen({ vehicle, onSave, onDelete }: Props) {
         </Pressable>
         {note && <Text style={styles.noteBox}>{note}</Text>}
         {onDelete && (
-          <Pressable accessibilityRole="button" onPress={onDelete} style={styles.remove}>
-            <Text style={styles.removeText}>Delete this vehicle</Text>
-          </Pressable>
+          <View style={{ alignItems: 'flex-end' }}>
+            <DeleteButton label="Delete this vehicle" onPress={onDelete} />
+          </View>
         )}
         <Text style={styles.note}>Stored on this device only.</Text>
       </View>

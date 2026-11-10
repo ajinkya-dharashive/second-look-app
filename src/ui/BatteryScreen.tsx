@@ -60,6 +60,12 @@ export function BatteryScreen({ ready, onRead, onGoHome }: Props) {
           Measures the battery with the engine off, idling and revved. It tells a weak battery from a charging fault, the two usual reasons a car will not start.
         </Text>
 
+        {verdict && (
+          <Pressable accessibilityRole="button" onPress={() => setReadings(EMPTY_READINGS)} style={styles.outlined}>
+            <Text style={styles.outlinedText}>Start over</Text>
+          </Pressable>
+        )}
+
         {!ready && (
           <View style={styles.card}>
             <Text style={styles.muted}>Choose your adapter on Home first, then come back here.</Text>
@@ -103,11 +109,6 @@ export function BatteryScreen({ ready, onRead, onGoHome }: Props) {
           </View>
         )}
 
-        {verdict && (
-          <Pressable accessibilityRole="button" onPress={() => setReadings(EMPTY_READINGS)} style={styles.outlined}>
-            <Text style={styles.outlinedText}>Start over</Text>
-          </Pressable>
-        )}
         <Text style={styles.foot}>{"The adapter reads the voltage at the car's plug. Readings are not saved."}</Text>
       </View>
     </ScrollView>

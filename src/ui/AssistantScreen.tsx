@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, ScrollView, Text, TextInput, View } from 'react-native';
 import { Pressable } from './Pressable';
+import { DeleteButton } from './IconButton';
 import { baseChatId, GENERAL_CHAT_ID, newChatId } from '../ai/chatHistory';
 import { openChatId, rememberOpenChat } from '../ai/chatSession';
 import { listChats, loadChat, saveChat } from '../ai/chatStore';
@@ -200,13 +201,11 @@ export function AssistantScreen({ context, baseId, resumeId, starter, onOpenChat
                   </View>
                 )}
                 {phase === 'broken' && (
-                  <View style={{ gap: 8 }}>
-                    <Pressable onPress={load} accessibilityRole="button" style={styles.primary}>
+                  <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                    <Pressable onPress={load} accessibilityRole="button" style={[styles.primary, { flex: 1 }]}>
                       <Text style={styles.primaryText}>Try again</Text>
                     </Pressable>
-                    <Pressable onPress={() => void remove()} accessibilityRole="button" style={styles.secondary}>
-                      <Text style={styles.secondaryText}>Delete the model</Text>
-                    </Pressable>
+                    <DeleteButton label="Delete the model" onPress={() => void remove()} />
                   </View>
                 )}
                 {(phase === 'loading' || phase === 'checking') && (

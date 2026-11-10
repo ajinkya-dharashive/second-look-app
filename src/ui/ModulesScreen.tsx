@@ -61,10 +61,6 @@ export function ModulesScreen({ ready, onRun, onShare, lookup, onGoHome }: Props
         <Text style={styles.beta}>BETA</Text>
         <Text style={styles.h1}>Other car computers</Text>
         <Text style={styles.technical}>Other control units (UDS)</Text>
-        <Text style={styles.muted}>
-          A normal scan only talks to the engine and gearbox computers. This also looks for the car&apos;s other computers, such as brakes (ABS), airbags, steering and the dashboard, and lists the problems each one has saved. It only looks. Nothing is changed or erased.
-        </Text>
-
         {!ready && (
           <View style={styles.card}>
             <Text style={styles.muted}>Choose your adapter on Home first, then come back here.</Text>
@@ -96,6 +92,10 @@ export function ModulesScreen({ ready, onRun, onShare, lookup, onGoHome }: Props
             </View>
           )}
         </View>
+        <Text style={styles.muted}>
+          A normal scan only talks to the engine and gearbox computers. This also looks for the car&apos;s other computers, such as brakes (ABS), airbags, steering and the dashboard, and lists the problems each one has saved. It only looks. Nothing is changed or erased.
+        </Text>
+
         {note && <Text style={styles.warn}>{note}</Text>}
 
         {result ? <ModulesResultView key={result.timestamp} result={result} onShare={onShare} lookup={lookup} /> : <Text style={styles.foot}>{MODULES_NOTE}</Text>}

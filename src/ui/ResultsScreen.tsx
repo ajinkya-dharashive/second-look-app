@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
+import { DeleteButton, ShareButton } from './IconButton';
 import { Pressable } from './Pressable';
 import { CodeTrack, recurringNote } from '../obd/codeHistory';
 import { ScanResult } from '../obd/scanner';
@@ -38,6 +39,32 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onDelete, o
   const [choosing, setChoosing] = useState(false);
   const [picked, setPicked] = useState<Selection>(new Set<string>());
   const codeIds = (result?.codes ?? []).map((c) => c.code);
+  /** Scan again, Ask AI, Clear codes and Delete, together in one row at the top. */
+  const actions = (
+    <View style={styles.actions}>
+      <Pressable style={[styles.primary, styles.act, styles.actWide]} onPress={onScanAgain} accessibilityRole="button">
+        <Text style={styles.primaryText}>Scan again</Text>
+      </Pressable>
+      {onAskAi && (
+        <Pressable style={[styles.outlined, styles.act]} onPress={onAskAi} accessibilityRole="button">
+          <Text style={styles.outlinedText}>Ask AI</Text>
+        </Pressable>
+      )}
+      {onClear && !choosing && result && result.codes.length > 0 && (
+        <Pressable
+          style={[styles.outlined, styles.act]}
+          onPress={() => {
+            setPicked(selectAll(codeIds));
+            setChoosing(true);
+          }}
+          accessibilityRole="button"
+        >
+          <Text style={styles.outlinedText}>Clear codes</Text>
+        </Pressable>
+      )}
+      {onDelete && !choosing && <DeleteButton label="Delete this scan" onPress={onDelete} />}
+    </View>
+  );
   if (error) {
     return (
       <Page center>
@@ -49,11 +76,7 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onDelete, o
         <Pressable style={styles.outlined} onPress={onScanAgain} accessibilityRole="button">
           <Text style={styles.outlinedText}>Try again</Text>
         </Pressable>
-        {onShareReport && (
-          <Pressable style={styles.outlined} onPress={onShareReport} accessibilityRole="button">
-            <Text style={styles.outlinedText}>Share report</Text>
-          </Pressable>
-        )}
+        {onShareReport && <ShareButton label="Share report" onPress={onShareReport} />}
       </Page>
     );
   }
@@ -76,6 +99,7 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onDelete, o
     return (
       <Page center>
         {demo && <DemoBanner />}
+        {actions}
         <View style={[styles.bigBubble, { backgroundColor: urgencyStyle.Low.bg }]}>
           <Text style={[styles.bigBubbleText, { color: urgencyStyle.Low.accent }]}>✓</Text>
         </View>
@@ -84,19 +108,6 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onDelete, o
         <VerdictCard codes={result.codes} />
         <PendingPanel entries={result.pending ?? []} />
         <LiveTiles result={result} />
-        <Pressable style={styles.primary} onPress={onScanAgain} accessibilityRole="button">
-          <Text style={styles.primaryText}>Scan again</Text>
-        </Pressable>
-        {onAskAi && (
-          <Pressable style={styles.outlined} onPress={onAskAi} accessibilityRole="button">
-            <Text style={styles.outlinedText}>Ask AI about this scan</Text>
-          </Pressable>
-        )}
-        {onDelete && (
-          <Pressable style={[styles.outlined, { borderColor: urgencyStyle.Critical.accent }]} onPress={onDelete} accessibilityRole="button">
-            <Text style={[styles.outlinedText, { color: urgencyStyle.Critical.fg }]}>Delete this scan</Text>
-          </Pressable>
-        )}
       </Page>
     );
   }
@@ -104,6 +115,22 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onDelete, o
   return (
     <Page>
       {demo && <DemoBanner />}
+      {actions}
+      {onClear && choosing && (
+        <SelectionBar
+          count={picked.size}
+          total={codeIds.length}
+          allSelected={allSelected(codeIds, picked)}
+          onToggleAll={() => setPicked((p) => toggleAll(codeIds, p))}
+          onCancel={() => setChoosing(false)}
+          actionLabel="Clear codes"
+          onAction={() => {
+            const chosen = codeIds.filter((id) => picked.has(id));
+            setChoosing(false);
+            onClear(chosen);
+          }}
+        />
+      )}
       <View style={styles.header}>
         <View>
           <Text style={styles.overline}>DIAGNOSTICS</Text>
@@ -133,46 +160,6 @@ export function ResultsScreen({ result, error, onScanAgain, onClear, onDelete, o
       <FreezeFrameCard freeze={result.freeze} />
       <PendingPanel entries={result.pending ?? []} />
 
-      <Pressable style={styles.primary} onPress={onScanAgain} accessibilityRole="button">
-        <Text style={styles.primaryText}>Scan again</Text>
-      </Pressable>
-      {onAskAi && (
-        <Pressable style={styles.outlined} onPress={onAskAi} accessibilityRole="button">
-          <Text style={styles.outlinedText}>Ask AI about this scan</Text>
-        </Pressable>
-      )}
-      {onClear && !choosing && (
-        <Pressable
-          style={styles.outlined}
-          onPress={() => {
-            setPicked(selectAll(codeIds));
-            setChoosing(true);
-          }}
-          accessibilityRole="button"
-        >
-          <Text style={styles.outlinedText}>Clear codes</Text>
-        </Pressable>
-      )}
-      {onClear && choosing && (
-        <SelectionBar
-          count={picked.size}
-          total={codeIds.length}
-          allSelected={allSelected(codeIds, picked)}
-          onToggleAll={() => setPicked((p) => toggleAll(codeIds, p))}
-          onCancel={() => setChoosing(false)}
-          actionLabel="Clear codes"
-          onAction={() => {
-            const chosen = codeIds.filter((id) => picked.has(id));
-            setChoosing(false);
-            onClear(chosen);
-          }}
-        />
-      )}
-      {onDelete && !choosing && (
-        <Pressable style={[styles.outlined, { borderColor: urgencyStyle.Critical.accent }]} onPress={onDelete} accessibilityRole="button">
-          <Text style={[styles.outlinedText, { color: urgencyStyle.Critical.fg }]}>Delete this scan</Text>
-        </Pressable>
-      )}
     </Page>
   );
 }
@@ -271,6 +258,9 @@ const useStyles = makeStyles((t) => {
     bigBubble: { width: 64, height: 64, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
     bigBubbleText: { fontFamily: fonts.uiBold, fontSize: 30 },
 
+    actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignSelf: 'stretch', gap: 10 },
+    act: { flexGrow: 1, flexBasis: 90, paddingHorizontal: 10 },
+    actWide: { flexBasis: 130 },
     primary: { backgroundColor: c.ink, borderRadius: 11, minHeight: 50, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
     primaryText: { fontFamily: fonts.uiBold, fontSize: 16, color: c.lime },
     outlined: { borderColor: c.line, borderWidth: 1, borderRadius: 11, minHeight: 48, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },

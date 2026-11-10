@@ -4,7 +4,7 @@ import { Pressable } from './Pressable';
 import { AdapterInfo } from '../ble/bleTransport';
 import { SimScenario } from '../ble/simulatedTransport';
 import { ConnMode } from '../ble/transport';
-import { codeCount, DtcEntry } from '../dtc/dtcDatabase';
+import { DtcEntry } from '../dtc/dtcDatabase';
 import { SCAN_STEPS, ScanStepId, stepInfo, stepState } from '../obd/scanSteps';
 import { bySeverity } from '../obd/health';
 import { describeExpiry, formatDate } from '../reminders/expiry';
@@ -16,7 +16,11 @@ import { ScanResult } from '../obd/scanner';
 import { HealthCard } from './HealthCard';
 import { Icon, IconName } from './icons';
 import { Field } from './Field';
+import { QuickAccess } from './QuickAccess';
 import { fonts, makeStyles, useTheme } from './theme';
+
+/** WiFi adapters are hidden for now; the app focuses on Bluetooth. Flip to bring the WiFi option back. */
+const SHOW_WIFI = false;
 
 /** Codes previewed on Home; more than this adds a "Show all" link to the full report. */
 const PREVIEW_COUNT = 2;
@@ -89,7 +93,7 @@ interface Props {
   /** Taps on the vehicle chip: pick a vehicle, or add the first one. */
   onVehiclePress: () => void;
   onRenewalPress: (vehicleId: string) => void;
-  onOpenLibrary: () => void;
+  onOpenBattery: () => void;
   /** PUC / insurance that are expired or due within the reminder window, across every vehicle. */
   renewals: VehicleDue[];
   /** Name the vehicle on each renewal row (only useful when there is more than one). */
@@ -135,7 +139,7 @@ export function ScanScreen({
   onViewResults,
   onVehiclePress,
   onRenewalPress,
-  onOpenLibrary,
+  onOpenBattery,
   renewals,
   nameVehicleOnRenewals,
   profileName,
@@ -163,8 +167,12 @@ export function ScanScreen({
 }: Props) {
   const styles = useStyles();
   const { colors, urgency, scheme } = useTheme();
-  const needsAdapter = (mode === 'bluetooth' && !selectedAdapter) || (mode === 'wifi' && !wifiValid);
+  const needsAdapter = (mode === 'bluetooth' && !selectedAdapter) || (SHOW_WIFI && mode === 'wifi' && !wifiValid);
   const [selected, setSelected] = useState<DtcEntry | null>(null);
+  // A WiFi choice saved earlier would leave the screen on an option that is hidden.
+  useEffect(() => {
+    if (!SHOW_WIFI && mode === 'wifi') onMode('bluetooth');
+  }, [mode, onMode]);
   const [progress] = useState(() => new Animated.Value(0));
 
   const reduceMotion = useReduceMotion();
@@ -203,6 +211,94 @@ export function ScanScreen({
           </View>
           <Icon name="chevron" size={16} color={colors.muted} />
         </Pressable>
+
+        <View style={styles.sim}>
+          {adaptersSupported && (
+            <View style={styles.chips}>
+              {(SHOW_WIFI ? (['bluetooth', 'wifi', 'simulator'] as const) : (['bluetooth', 'simulator'] as const)).map((m) => (
+                <Pressable hitSlop={2}
+                  key={m}
+                  onPress={() => onMode(m)}
+                  disabled={scanning}
+                  style={[styles.chip, mode === m && styles.chipOn]}
+                >
+                  <Text style={[styles.chipText, mode === m && styles.chipTextOn]}>
+                    {m === 'bluetooth' ? 'Bluetooth' : m === 'wifi' ? 'WiFi' : 'Simulator'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+
+          {mode === 'simulator' ? (
+            <>
+              <Text style={styles.overline}>SIMULATOR</Text>
+              <View style={styles.chips}>
+                {SCENARIOS.map((s) => (
+                  <Pressable hitSlop={2}
+                    key={s.key}
+                    onPress={() => onScenario(s.key)}
+                    disabled={scanning}
+                    style={[styles.chip, scenario === s.key && styles.chipOn]}
+                  >
+                    <Text style={[styles.chipText, scenario === s.key && styles.chipTextOn]}>{s.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          ) : SHOW_WIFI && mode === 'wifi' ? (
+            <>
+              <Text style={styles.overline}>WIFI ADAPTER</Text>
+              <Field
+                label="ADAPTER ADDRESS"
+                value={wifiAddress}
+                onChangeText={onWifiAddress}
+                placeholder="192.168.0.10:35000"
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!scanning}
+                error={!wifiValid ? 'Enter an address like 192.168.0.10 or 192.168.0.10:35000' : undefined}
+                mono
+              />
+              <Text style={styles.hint}>
+                First join the adapter&apos;s WiFi network in your phone&apos;s settings. Your phone has no internet while connected to it.
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text style={styles.overline}>BLUETOOTH ADAPTER</Text>
+              <Pressable onPress={onFindAdapters} disabled={scanning || findingAdapters} style={styles.findBtn}>
+                <Text style={styles.lastText}>{findingAdapters ? 'Looking for devices…' : 'Find adapters'}</Text>
+              </Pressable>
+              {adapterError && <Text style={styles.errorText}>{adapterError}</Text>}
+              {!findingAdapters && adapters.length === 0 && !adapterError && (
+                <Text style={styles.hint}>Plug in the adapter, turn the ignition on, then tap Find adapters.</Text>
+              )}
+              {adapters.map((a) => (
+                <Pressable
+                  key={a.id}
+                  onPress={() => onSelectAdapter(a.id)}
+                  disabled={scanning}
+                  style={[styles.lastRow, selectedAdapter === a.id && styles.rowOn]}
+                >
+                  <Text style={[styles.lastText, selectedAdapter === a.id && styles.onLime]}>{a.name}</Text>
+                  <Text style={[styles.hint, selectedAdapter === a.id && styles.onLime]}>
+                    {selectedAdapter === a.id ? 'Selected' : a.rssi === null ? '' : `${a.rssi} dBm`}
+                  </Text>
+                </Pressable>
+              ))}
+            </>
+          )}
+        </View>
+
+        <QuickAccess
+          tiles={[
+            { icon: 'activity', label: 'Live Data', onPress: onOpenLive },
+            { icon: 'engine', label: 'Full Run', onPress: onOpenFullCheck },
+            { icon: 'scan', label: 'Quick Scan', onPress: onStart, disabled: scanning || needsAdapter },
+            { icon: 'battery', label: 'Battery Check', onPress: onOpenBattery },
+          ]}
+        />
 
         <HealthCard result={result} onViewReport={onViewResults} />
 
@@ -346,16 +442,6 @@ export function ScanScreen({
             </Text>
           </Pressable>
           <Text style={styles.note}>Ignition on, engine can be off</Text>
-          {!scanning && !needsAdapter && (
-            <Pressable onPress={onOpenFullCheck} accessibilityRole="button" style={styles.demoLink}>
-              <Text style={styles.demoLinkText}>Want everything? Run a Full check</Text>
-            </Pressable>
-          )}
-          {!scanning && !needsAdapter && (
-            <Pressable onPress={onOpenLive} accessibilityRole="button" style={styles.demoLink}>
-              <Text style={styles.demoLinkText}>Watch live data</Text>
-            </Pressable>
-          )}
           {!scanning && (
             <Pressable onPress={onStartDemo} accessibilityRole="button" style={styles.demoLink}>
               <Text style={styles.demoLinkText}>No adapter yet? Try a demo scan</Text>
@@ -413,97 +499,6 @@ export function ScanScreen({
           </View>
         )}
 
-        <Pressable onPress={onOpenLibrary} accessibilityRole="button" style={styles.libraryCard}>
-          <View style={styles.libraryIcon}>
-            <Icon name="book" size={22} color={colors.lime} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.libraryTitle}>Code library</Text>
-            <Text style={styles.librarySub}>
-              Look up {codeCount().toLocaleString()} fault codes and what your dashboard lights mean
-            </Text>
-          </View>
-          <Icon name="chevron" size={16} color={colors.muted} />
-        </Pressable>
-
-        <View style={styles.sim}>
-          {adaptersSupported && (
-            <View style={styles.chips}>
-              {(['bluetooth', 'wifi', 'simulator'] as const).map((m) => (
-                <Pressable hitSlop={2}
-                  key={m}
-                  onPress={() => onMode(m)}
-                  disabled={scanning}
-                  style={[styles.chip, mode === m && styles.chipOn]}
-                >
-                  <Text style={[styles.chipText, mode === m && styles.chipTextOn]}>
-                    {m === 'bluetooth' ? 'Bluetooth' : m === 'wifi' ? 'WiFi' : 'Simulator'}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-
-          {mode === 'simulator' ? (
-            <>
-              <Text style={styles.overline}>SIMULATOR</Text>
-              <View style={styles.chips}>
-                {SCENARIOS.map((s) => (
-                  <Pressable hitSlop={2}
-                    key={s.key}
-                    onPress={() => onScenario(s.key)}
-                    disabled={scanning}
-                    style={[styles.chip, scenario === s.key && styles.chipOn]}
-                  >
-                    <Text style={[styles.chipText, scenario === s.key && styles.chipTextOn]}>{s.label}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </>
-          ) : mode === 'wifi' ? (
-            <>
-              <Text style={styles.overline}>WIFI ADAPTER</Text>
-              <Field
-                label="ADAPTER ADDRESS"
-                value={wifiAddress}
-                onChangeText={onWifiAddress}
-                placeholder="192.168.0.10:35000"
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!scanning}
-                error={!wifiValid ? 'Enter an address like 192.168.0.10 or 192.168.0.10:35000' : undefined}
-                mono
-              />
-              <Text style={styles.hint}>
-                First join the adapter&apos;s WiFi network in your phone&apos;s settings. Your phone has no internet while connected to it.
-              </Text>
-            </>
-          ) : (
-            <>
-              <Text style={styles.overline}>BLUETOOTH ADAPTER</Text>
-              <Pressable onPress={onFindAdapters} disabled={scanning || findingAdapters} style={styles.findBtn}>
-                <Text style={styles.lastText}>{findingAdapters ? 'Looking for devices…' : 'Find adapters'}</Text>
-              </Pressable>
-              {adapterError && <Text style={styles.errorText}>{adapterError}</Text>}
-              {!findingAdapters && adapters.length === 0 && !adapterError && (
-                <Text style={styles.hint}>Plug in the adapter, turn the ignition on, then tap Find adapters.</Text>
-              )}
-              {adapters.map((a) => (
-                <Pressable
-                  key={a.id}
-                  onPress={() => onSelectAdapter(a.id)}
-                  disabled={scanning}
-                  style={[styles.lastRow, selectedAdapter === a.id && styles.rowOn]}
-                >
-                  <Text style={[styles.lastText, selectedAdapter === a.id && styles.onLime]}>{a.name}</Text>
-                  <Text style={[styles.hint, selectedAdapter === a.id && styles.onLime]}>
-                    {selectedAdapter === a.id ? 'Selected' : a.rssi === null ? '' : `${a.rssi} dBm`}
-                  </Text>
-                </Pressable>
-              ))}
-            </>
-          )}
-        </View>
       </View>
     </ScrollView>
     <DtcModal
@@ -555,10 +550,6 @@ const useStyles = makeStyles((t) => {
     lastText: { fontFamily: fonts.uiBold, fontSize: 15, color: c.text },
     onLime: { color: c.onLime },
     h2: { fontFamily: fonts.uiBold, fontSize: 21, letterSpacing: -0.7, color: c.text },
-    libraryCard: { ...card, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, ...t.shadow },
-    libraryIcon: { width: 44, height: 44, borderRadius: 11, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
-    libraryTitle: { fontFamily: fonts.uiBold, fontSize: 17, color: c.text },
-    librarySub: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21, color: c.muted, marginTop: 2 },
     vehicleChip: { ...card, flexDirection: 'row', alignItems: 'center', gap: 11, borderRadius: 12, padding: 8, paddingRight: 12 },
     vehicleIcon: { width: 38, height: 34, borderRadius: 9, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
     dueMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },

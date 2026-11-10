@@ -4,6 +4,7 @@ import { FAQ, GLOSSARY, SUPPORT_EMAIL, supportMailto } from '../info/content';
 import { deviceSummary } from '../log/share';
 import { Icon } from './icons';
 import { Pressable } from './Pressable';
+import { ShareButton } from './IconButton';
 import { TermLabel } from './TermLabel';
 import { fonts, makeStyles, useTheme } from './theme';
 
@@ -71,9 +72,9 @@ export function HelpScreen({ appVersion, onShareReport }: Props) {
               <Text style={styles.primaryText}>Contact support</Text>
             </Pressable>
           ) : (
-            <Pressable accessibilityRole="button" onPress={onShareReport} style={styles.primary}>
-              <Text style={styles.primaryText}>Share a report</Text>
-            </Pressable>
+            <View style={{ alignItems: 'flex-start' }}>
+              <ShareButton label="Share a report" onPress={onShareReport} />
+            </View>
           )}
         </View>
       </View>

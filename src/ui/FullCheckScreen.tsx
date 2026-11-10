@@ -75,10 +75,6 @@ export function FullCheckScreen({ ready, onRun, onShare, onClear, onGoHome, auto
     <ScrollView contentContainerStyle={styles.scroll}>
       <View style={styles.page}>
         <Text style={styles.h1}>Full check</Text>
-        <Text style={styles.muted}>
-          Asks your car for everything it will tell a scanner: its own health tests, every problem it has noted, what its sensors read right now, and who made it. It only looks. Nothing is changed or erased unless you choose to clear codes afterwards.
-        </Text>
-
         {!ready && (
           <View style={styles.card}>
             <Text style={styles.muted}>Choose your adapter on Home first, then come back here.</Text>
@@ -100,6 +96,10 @@ export function FullCheckScreen({ ready, onRun, onShare, onClear, onGoHome, auto
             </View>
           )}
         </View>
+        <Text style={styles.muted}>
+          Asks your car for everything it will tell a scanner: its own health tests, every problem it has noted, what its sensors read right now, and who made it. It only looks. Nothing is changed or erased unless you choose to clear codes afterwards.
+        </Text>
+
         {note && <Text style={styles.warn}>{note}</Text>}
 
         {result && <FullCheckResultView key={result.timestamp} result={result} onShare={onShare} onClear={running ? undefined : clearThenRun} />}

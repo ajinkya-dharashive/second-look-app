@@ -1,6 +1,6 @@
 import { ObdTransport, TransportError } from '../ble/transport';
 import { LIVE_PIDS, LivePid } from '../obd/fullCheck';
-import { trimSession, withSession, LiveLogSession, MAX_SAMPLES, MAX_SESSIONS } from '../storage/liveLogStore';
+import { trimSession, withSession, withoutSessions, LiveLogSession, MAX_SAMPLES, MAX_SESSIONS } from '../storage/liveLogStore';
 import { CHART_WINDOW_MS, pushPoint, Point } from './liveBuffer';
 import { buildLiveCsv, csvCell } from './liveCsv';
 import { makeScheduler } from './liveScheduler';
@@ -184,6 +184,14 @@ test('recording cap: long sessions are trimmed to the newest, store keeps 5', ()
   expect(list[0].startedAt).toBe(8);
   expect(list[0].samples).toHaveLength(MAX_SAMPLES);
   expect(withSession(list, { ...s, startedAt: 8 })).toHaveLength(MAX_SESSIONS);
+});
+
+test('withoutSessions drops only the named recordings', () => {
+  const base: LiveLogSession = { startedAt: 1, columns: [], samples: [] };
+  const list = [1, 2, 3].map((n) => ({ ...base, startedAt: n }));
+  expect(withoutSessions(list, [2]).map((x) => x.startedAt)).toEqual([1, 3]);
+  expect(withoutSessions(list, [1, 3, 9]).map((x) => x.startedAt)).toEqual([2]);
+  expect(withoutSessions(list, [])).toHaveLength(3);
 });
 
 test('warnings use plain words and gauges clamp', () => {

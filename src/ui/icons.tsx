@@ -25,6 +25,7 @@ export type IconName =
   | 'search'
   | 'send'
   | 'settings'
+  | 'share'
   | 'spark'
   | 'stop'
   | 'trash'
@@ -130,6 +131,8 @@ function paths(name: IconName, color: string) {
           <Path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1a7 7 0 0 0-1.7-1L14.5 3h-5l-.4 3a7 7 0 0 0-1.7 1L5 6.1 3 9.5 5.1 11a7 7 0 0 0 0 2L3 14.5 5 18l2.4-1a7 7 0 0 0 1.7 1l.4 3h5l.4-3a7 7 0 0 0 1.7-1l2.4 1 2-3.5-2.1-1.5a7 7 0 0 0 .1-1Z" />
         </>
       );
+    case 'share':
+      return <Path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />;
     case 'spark':
       return <Path d="m13 2-1 7h6l-9 13 2-9H5z" />;
     case 'stop':

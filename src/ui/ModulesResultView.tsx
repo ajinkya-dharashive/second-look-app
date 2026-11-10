@@ -6,13 +6,13 @@ import type { ModulesResult } from '../obd/modulesScan';
 import { describeStatus, describeStatusStandard, isActiveFault } from '../obd/udsDtc';
 import { Collapsible, ExpandAll } from './Collapsible';
 import { DtcRow } from './DtcRow';
-import { Pressable } from './Pressable';
+import { ShareButton } from './IconButton';
 import { fonts, makeStyles } from './theme';
 
 const faultCount = (m: ModulesResult['modules'][number]) => (m.read.kind === 'faults' ? m.read.dtcs.length : 0);
 
 /** One finished scan of the car's other computers: Share at the top, then one section per computer. */
-export function ModulesResultView({ result, onShare, lookup }: { result: ModulesResult; onShare: (r: ModulesResult) => void; lookup: (code: string) => DtcEntry }) {
+export function ModulesResultView({ result, onShare, lookup }: { result: ModulesResult; onShare?: (r: ModulesResult) => void; lookup: (code: string) => DtcEntry }) {
   const styles = useStyles();
   // Computers that hold faults start open; the rest start closed.
   const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(result.modules.map((m) => [m.requestId, faultCount(m) > 0])));
@@ -38,9 +38,11 @@ export function ModulesResultView({ result, onShare, lookup }: { result: Modules
       <Text style={styles.muted}>
         {result.modules.length} car computer{result.modules.length === 1 ? '' : 's'} answered{result.cancelled ? ' before you stopped it' : ''}. Connection type: {result.protocol ?? 'not known'}.
       </Text>
-      <Pressable accessibilityRole="button" onPress={() => onShare(result)} style={styles.outlined}>
-        <Text style={styles.outlinedText}>Share report</Text>
-      </Pressable>
+      {onShare && (
+        <View style={{ alignItems: 'flex-end' }}>
+          <ShareButton label="Share report" onPress={() => onShare(result)} />
+        </View>
+      )}
       {result.modules.length > 1 && <ExpandAll allOpen={allOpen} onPress={setAll} />}
 
       {result.modules.map((m) => {

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
 import { ObdTransport } from '../ble/transport';
 import { CHART_WINDOW_MS, Point, pushPoint } from '../live/liveBuffer';
@@ -10,7 +10,8 @@ import { gaugeFraction, liveWarning } from '../live/liveWarnings';
 import { LivePid } from '../obd/fullCheck';
 import { ScanError } from '../obd/scanError';
 import { withAdapter } from '../obd/session';
-import { LiveLogSession, loadLiveLogs, MAX_SAMPLES, saveLiveLogs, withSession } from '../storage/liveLogStore';
+import { LiveLogSession, loadLiveLogs, MAX_SAMPLES, saveLiveLogs, withSession, withoutSessions } from '../storage/liveLogStore';
+import { DeleteButton, ShareButton } from './IconButton';
 import { Pressable } from './Pressable';
 import { fonts, makeStyles, useTheme } from './theme';
 import { useReduceMotion } from './useReduceMotion';
@@ -282,6 +283,23 @@ export function LiveScreen({ ready, simulated, makeTransport, vehicle, onGoHome 
     setNote(r === 'failed' ? "Couldn't share the file. Try again." : r === 'copied' ? 'Copied to the clipboard.' : null);
   }
 
+  function removeSaved(s: LiveLogSession) {
+    const go = () => {
+      const next = withoutSessions(savedRef.current, [s.startedAt]);
+      savedRef.current = next;
+      setSaved(next);
+      saveLiveLogs(next).catch(() => setNote("Couldn't remove this recording."));
+    };
+    if (Platform.OS === 'web') {
+      if (window.confirm('Delete this recording? It cannot be brought back.')) go();
+      return;
+    }
+    Alert.alert('Delete this recording?', 'It cannot be brought back.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: go },
+    ]);
+  }
+
   if (!ready) {
     return (
       <View style={styles.page}>
@@ -370,9 +388,8 @@ export function LiveScreen({ ready, simulated, makeTransport, vehicle, onGoHome 
                     {s.columns.map((c) => c.label).join(', ')} · {s.samples.length} readings
                   </Text>
                 </View>
-                <Pressable accessibilityRole="button" onPress={() => share(s)} style={styles.outlinedSmall}>
-                  <Text style={styles.outlinedText}>Share CSV</Text>
-                </Pressable>
+                <ShareButton label="Share recording as CSV" onPress={() => share(s)} />
+                <DeleteButton label="Delete this recording" onPress={() => removeSaved(s)} />
               </View>
             ))}
           </View>
@@ -401,7 +418,6 @@ const useStyles = makeStyles((t) => ({
   busy: { backgroundColor: t.colors.limeBusy },
   primaryText: { fontFamily: fonts.uiBold, fontSize: 16, color: t.colors.onLime },
   outlined: { borderWidth: 1, borderColor: t.colors.line, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16, alignItems: 'center' },
-  outlinedSmall: { borderWidth: 1, borderColor: t.colors.line, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center' },
   outlinedText: { fontFamily: fonts.uiBold, fontSize: 14, color: t.colors.text },
   recOn: { borderColor: t.colors.danger },
   rate: { fontFamily: fonts.mono, fontSize: 12, color: t.colors.muted },
