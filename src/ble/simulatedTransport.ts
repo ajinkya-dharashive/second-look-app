@@ -146,7 +146,7 @@ export class SimulatedTransport implements ObdTransport {
     }
 
     const unit = MODULES[this.askAddress];
-    if ((cmd === '3E00' || cmd === '1902FF') && this.askAddress !== '7DF') {
+    if ((cmd === '3E00' || cmd === '1902AF') && this.askAddress !== '7DF') {
       // Only the engine unit exists on a car with no faults; the others belong to the cars that have them.
       if (!unit || (!this.hasCodes() && this.askAddress !== '7E0')) return 'NO DATA';
       const head = this.headers ? `${unit.response} ` : '';

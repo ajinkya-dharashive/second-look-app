@@ -1,6 +1,6 @@
 import { buildModulesReport, moduleStandardName, MODULES_NOTE_STANDARD } from '../obd/modulesReport';
 import type { ModulesResult } from '../obd/modulesScan';
-import { describeStatusStandard } from '../obd/udsDtc';
+import { describeStatusStandard, readDtcs } from '../obd/udsDtc';
 import { esc, htmlDocument, preBlock, table } from './escape';
 
 const hex2 = (n: number) => n.toString(16).toUpperCase().padStart(2, '0');
@@ -16,10 +16,13 @@ export function buildModulesHtml(r: ModulesResult, vehicle: string | null, now: 
   const parts = [`<p>${r.modules.length} control unit${r.modules.length === 1 ? '' : 's'} responded${r.cancelled ? ' (stopped early)' : ''}.</p>`];
   for (const m of r.modules) {
     parts.push(`<section><h2>${esc(moduleStandardName(m.requestId))}</h2><p class="muted">Request ${esc(m.requestId)}, response ${esc(m.responseId)}</p>`);
-    if (m.read.kind === 'faults') {
-      if (m.read.dtcs.length === 0) parts.push('<p>No DTCs stored.</p>');
-      else {
-        const rows = m.read.dtcs.map((d) => [`<b>${esc(d.raw)}</b>`, esc(d.sae), esc(`0x${hex2(d.status)}`), esc(describeStatusStandard(d.status).join(', ') || 'no status bits set')]);
+    if (m.read.kind === 'faults' || m.read.kind === 'partial') {
+      const dtcs = readDtcs(m.read);
+      if (m.read.kind === 'partial') parts.push(`<p><b>Incomplete:</b> the reply was cut short (adapter buffer or lost frames). ${dtcs.length} DTC${dtcs.length === 1 ? '' : 's'} received.</p>`);
+      if (dtcs.length === 0) {
+        if (m.read.kind === 'faults') parts.push('<p>No DTCs stored.</p>');
+      } else {
+        const rows = dtcs.map((d) => [`<b>${esc(d.raw)}</b>`, esc(d.sae), esc(`0x${hex2(d.status)}`), esc(describeStatusStandard(d.status).join(', ') || 'no status bits set')]);
         parts.push(table(['Code', 'SAE form', 'Status', 'Meaning'], rows, ['18%', '16%', '12%', '54%']));
       }
     } else if (m.read.kind === 'refused') parts.push(`<p>Negative response to ReadDTCInformation (NRC 0x${hex2(m.read.code)}).</p>`);

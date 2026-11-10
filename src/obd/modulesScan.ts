@@ -3,7 +3,7 @@ import { log } from '../log/logger';
 import { isAdapterError } from './obdParser';
 import { ScanError } from './scanError';
 import { asScanError, connectAdapter, initAdapterOnce, makeAsk } from './session';
-import { parseUdsDtcs, parseUnitReply, UdsReadResult } from './udsDtc';
+import { FAULT_STATUS_MASK, parseUdsDtcs, parseUnitReply, readDtcs, replyIds, UdsReadResult } from './udsDtc';
 
 export interface ModuleFound {
   /** The address the unit was asked on, such as 7B0. */
@@ -106,7 +106,10 @@ export async function scanModules(
         break;
       }
       await ask(`ATSH${ids[i]}`);
-      const reply = parseUnitReply(await ask('3E00', 1500));
+      const answer = await ask('3E00', 1500);
+      // Some addresses (such as 700) are broadcasts that every unit answers; those say nothing about one unit.
+      const reply = replyIds(answer).length > 1 ? null : parseUnitReply(answer);
+      if (replyIds(answer).length > 1) log('scan', `module scan: ${ids[i]} was answered by ${replyIds(answer).length} units, so it is a broadcast and is skipped`);
       if (reply) {
         found.push({ requestId: ids[i], responseId: reply.responseId, positive: reply.positive });
         log('scan', `module scan: unit at ${ids[i]} answers from ${reply.responseId}`);
@@ -119,10 +122,16 @@ export async function scanModules(
     for (const f of dedupeUnits(found)) {
       await ask(`ATSH${f.requestId}`);
       await ask(`ATCRA${f.responseId}`);
-      const raw = await ask('1902FF', 4000);
+      // Units off the usual 7E0/7E8 pairing need the adapter to send its "keep going" frame to the right address,
+      // or only the first frame of a long list ever arrives.
+      await ask(`ATFCSH${f.requestId}`);
+      await ask('ATFCSD300000');
+      await ask('ATFCSM1');
+      const raw = await ask(`1902${FAULT_STATUS_MASK}`, 4000);
       const read = parseUdsDtcs(raw);
-      log('scan', `module scan: ${f.requestId} faults: ${read.kind === 'faults' ? read.dtcs.length : read.kind}`);
+      log('scan', `module scan: ${f.requestId} faults: ${read.kind === 'faults' || read.kind === 'partial' ? `${readDtcs(read).length}${read.kind === 'partial' ? ' (list cut short)' : ''}` : read.kind}`);
       modules.push({ ...f, read });
+      await ask('ATFCSM0');
       await ask('ATCRA');
     }
     return { timestamp: Date.now(), protocol, scannable: true, probed, modules, cancelled };

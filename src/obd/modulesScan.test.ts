@@ -86,3 +86,54 @@ test('leaving the screen stops it at once, lets go of the adapter and reports it
   await expect(run).rejects.toMatchObject({ name: 'ScanError', kind: 'cancelled' });
   expect(disconnect).toHaveBeenCalled();
 });
+
+describe('on a car like the Skoda (units off the 7E0 pairing, a broadcast address, long lists)', () => {
+  /** A scripted car: 7E0 and 710 answer, 700 is a broadcast that both answer, and 710's long list arrives in one frame without flow control. */
+  function skoda() {
+    const sent: string[] = [];
+    let sh = '';
+    const t = new SimulatedTransport('twoCodes', 0);
+    t.send = async (command: string) => {
+      sent.push(command);
+      if (command.startsWith('ATSH')) {
+        sh = command.slice(4);
+        return 'OK';
+      }
+      if (command.startsWith('AT')) return command === 'ATDPN' ? 'A6' : command === 'ATDP' ? 'AUTO, ISO 15765-4 (CAN 11/500)' : 'OK';
+      if (command === '0100') return '41 00 98 18 00 01';
+      if (command === '3E00') {
+        if (sh === '7E0') return '7E8 02 7E 00';
+        if (sh === '710') return '77A 02 7E 00';
+        if (sh === '700') return '7E8 02 7E 00\r77A 02 7E 00';
+        return 'NO DATA';
+      }
+      if (command.startsWith('1902')) {
+        if (sh === '7E0') return '7E8 10 0B 59 02 AF 00 1B E8\r7E8 21 2C 00 1F FB 50 AA';
+        return '77A 10 5F 59 02 19 10 7A 16';
+      }
+      return 'NO DATA';
+    };
+    return { t, sent };
+  }
+
+  test('asks for faults only, sends the flow-control address of each unit, and skips the broadcast address', async () => {
+    const { t, sent } = skoda();
+    const r = await scanModules(t);
+    expect(r.modules.map((m) => m.requestId)).toEqual(['7E0', '710']);
+    expect(sent).toContain('1902AF');
+    expect(sent).not.toContain('1902FF');
+    expect(sent).toContain('ATFCSH710');
+    expect(sent).toContain('ATFCSD300000');
+    expect(sent.indexOf('ATFCSH710')).toBeLessThan(sent.lastIndexOf('1902AF'));
+    expect(sent).toContain('ATFCSM0'); // put back afterwards
+  });
+
+  test('a list that arrives cut short is not reported as empty, and "not completed" entries are not counted as faults', async () => {
+    const { t } = skoda();
+    const r = await scanModules(t);
+    const engine = r.modules.find((m) => m.requestId === '7E0')!;
+    expect(engine.read.kind).toBe('faults');
+    expect(engine.read.kind === 'faults' && engine.read.dtcs.map((d) => d.raw)).toEqual(['001BE8']);
+    expect(r.modules.find((m) => m.requestId === '710')!.read.kind).toBe('partial');
+  });
+});

@@ -1,4 +1,4 @@
-import { describeStatus, describeStatusStandard, isActiveFault, parseUdsDtcs, parseUnitReply } from './udsDtc';
+import { describeStatus, describeStatusStandard, isActiveFault, isRealFault, parseUdsDtcs, parseUnitReply, readDtcs } from './udsDtc';
 
 describe('parseUdsDtcs', () => {
   test('reads one fault with its status', () => {
@@ -45,6 +45,34 @@ describe('parseUdsDtcs', () => {
   test('no answer', () => {
     expect(parseUdsDtcs('NO DATA')).toEqual({ kind: 'none' });
     expect(parseUdsDtcs('')).toEqual({ kind: 'none' });
+  });
+});
+
+describe('real replies from the Skoda', () => {
+  test('entries that only say "test not completed" are not faults', () => {
+    // 59 02 FF, then 00 1B E8 2C (a real fault: pending, confirmed, failed since clear), 00 1F FB 50 and 00 4B 14 40 (not completed only)
+    const r = parseUdsDtcs('7E8 10 0B 59 02 FF 00 1B E8\r7E8 21 2C 00 1F FB 50 AA\r');
+    expect(r.kind).toBe('faults');
+    expect(readDtcs(r).map((d) => d.raw)).toEqual(['001BE8']);
+  });
+  test('a first frame that promises more than arrived is a cut-short list, not an empty one', () => {
+    const r = parseUdsDtcs('774 10 5F 59 02 19 10 7A 16');
+    expect(r.kind).toBe('partial');
+  });
+  test('BUFFER FULL means the adapter dropped the end of the list', () => {
+    const r = parseUdsDtcs('7E8 10 0B 59 02 FF 00 1B E8\r7E8 21 2C 00 1F FB 50 AA\rBUFFER FULL');
+    expect(r.kind).toBe('partial');
+    expect(readDtcs(r).map((d) => d.raw)).toEqual(['001BE8']);
+  });
+  test('"response pending" is not a refusal: the real answer follows it', () => {
+    const r = parseUdsDtcs('77D 03 7F 19 78\r77D 10 0B 59 02 99 00 1B E8\r77D 21 2C 00 1F FB 50 AA');
+    expect(r.kind).toBe('faults');
+    expect(readDtcs(r).map((d) => d.raw)).toEqual(['001BE8']);
+  });
+  test('a real refusal is still a refusal', () => expect(parseUdsDtcs('7F9 03 7F 19 11')).toEqual({ kind: 'refused', code: 0x11 }));
+  test('which status bytes count as faults', () => {
+    for (const s of [0x01, 0x02, 0x04, 0x08, 0x20, 0x80, 0x2c, 0xaf]) expect(isRealFault(s)).toBe(true);
+    for (const s of [0x00, 0x10, 0x40, 0x50]) expect(isRealFault(s)).toBe(false);
   });
 });
 

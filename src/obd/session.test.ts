@@ -76,7 +76,7 @@ describe('makeAsk retry', () => {
 });
 
 test('SAFE_TO_RETRY lists read-only commands only', () => {
-  for (const c of ['0100', '010C', '03', '07', '0A', '0902', '0201', '0600', '1902FF', 'ATRV']) expect(SAFE_TO_RETRY(c)).toBe(true);
+  for (const c of ['0100', '010C', '03', '07', '0A', '0902', '0201', '0600', '1902AF', 'ATRV']) expect(SAFE_TO_RETRY(c)).toBe(true);
   for (const c of ['04', '14FFFFFF', '1003', '2701', '2E', '3101', 'ATZ', 'ATSP0', 'ATTP6']) expect(SAFE_TO_RETRY(c)).toBe(false);
 });
 

@@ -3,12 +3,12 @@ import { Text, View } from 'react-native';
 import type { DtcEntry } from '../dtc/dtcDatabase';
 import { MODULES_NOTE, moduleName, moduleStandardName, moduleSummary } from '../obd/modulesReport';
 import type { ModulesResult } from '../obd/modulesScan';
-import { describeStatus, describeStatusStandard, isActiveFault } from '../obd/udsDtc';
+import { describeStatus, describeStatusStandard, isActiveFault, readDtcs } from '../obd/udsDtc';
 import { Collapsible, ExpandAll } from './Collapsible';
 import { DtcRow } from './DtcRow';
 import { fonts, makeStyles } from './theme';
 
-const faultCount = (m: ModulesResult['modules'][number]) => (m.read.kind === 'faults' ? m.read.dtcs.length : 0);
+const faultCount = (m: ModulesResult['modules'][number]) => readDtcs(m.read).length;
 
 /** One finished scan of the car's other computers: Share at the top, then one section per computer. */
 export function ModulesResultView({ result, lookup }: { result: ModulesResult; lookup: (code: string) => DtcEntry }) {
@@ -46,14 +46,23 @@ export function ModulesResultView({ result, lookup }: { result: ModulesResult; l
             key={m.requestId}
             plain={moduleName(m.requestId)}
             standard={moduleStandardName(m.requestId)}
-            summary={m.read.kind === 'faults' ? (n === 0 ? 'No faults' : `${n} fault${n === 1 ? '' : 's'}`) : m.read.kind === 'refused' ? 'Refused' : 'Answered'}
+            summary={
+              m.read.kind === 'faults'
+                ? n === 0
+                  ? 'No faults'
+                  : `${n} fault${n === 1 ? '' : 's'}`
+                : m.read.kind === 'partial'
+                  ? `${n} so far, cut short`
+                  : m.read.kind === 'refused'
+                    ? 'Refused'
+                    : 'Answered'
+            }
             open={!!open[m.requestId]}
             onToggle={() => setOpen((o) => ({ ...o, [m.requestId]: !o[m.requestId] }))}
           >
             <Text style={styles.muted}>Address {m.responseId}</Text>
             <Text style={styles.body}>{moduleSummary(m)}</Text>
-            {m.read.kind === 'faults' &&
-              m.read.dtcs.map((d) => {
+            {readDtcs(m.read).map((d) => {
                 const entry = lookup(d.sae);
                 const active = isActiveFault(d.status);
                 return (

@@ -4,6 +4,7 @@ import { Pressable } from './Pressable';
 import { codeNote, codeTimeline } from '../obd/codeHistory';
 import { bySeverity } from '../obd/health';
 import { ScanResult } from '../obd/scanner';
+import { readDtcs } from '../obd/udsDtc';
 import { checkKey, type SavedCheck } from '../storage/checkStore';
 import { scansFor } from '../storage/scanStore';
 import { Vehicle, vehicleLabel } from '../storage/vehicleStore';
@@ -222,7 +223,7 @@ function CheckRow({ check, onPress, selectable, selected }: { check: SavedCheck;
     title = `Full check: ${n === 0 ? 'no problems' : `${n} ${n === 1 ? 'code' : 'codes'}`}`;
     pill = bad ? 'CHECK' : 'CLEAR';
   } else {
-    const faults = check.result.modules.reduce((a, m) => a + (m.read.kind === 'faults' ? m.read.dtcs.length : 0), 0);
+    const faults = check.result.modules.reduce((a, m) => a + readDtcs(m.read).length, 0);
     bad = faults > 0;
     title = check.result.scannable ? `Other computers: ${check.result.modules.length} found` : 'Other computers: not scanned';
     pill = faults > 0 ? `${faults} ${faults === 1 ? 'FAULT' : 'FAULTS'}` : 'CLEAR';
