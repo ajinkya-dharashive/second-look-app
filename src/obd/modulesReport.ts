@@ -1,5 +1,5 @@
 import type { ModuleFound, ModuleIdentity, ModulesResult } from './modulesScan';
-import { guessRoleFromCodes, roleFromDataSet } from './brandProfile';
+import { guessRoleFromCodes, roleFromAbbreviation, roleFromAddress, roleFromDataSet } from './brandProfile';
 import { describeStatusStandard, isActiveFault, readDtcs, type UdsDtc } from './udsDtc';
 
 /** The job of a computer in plain words from its data-set name, or null when the profiles do not know it. */
@@ -8,13 +8,21 @@ export function plainModuleRole(identity?: ModuleIdentity, make?: string | null)
 }
 
 /**
- * The name shown for a computer: the engine and gearbox are always those; any other is named by what it does (from its
- * data set), else by its own reported name, else by a guess from its fault codes, else it is only known by its address.
+ * The name shown for a computer: the engine and gearbox are always those; any other is named by what it does, from its data
+ * set, else from its address on a make with a fixed layout, else from the standard abbreviation in its own name, else by that
+ * name as reported, else by a guess from its fault codes, else it is only known by its address.
  */
 export function moduleName(requestId: string, identity?: ModuleIdentity, hints: { make?: string | null; codes?: readonly string[] } = {}): string {
   if (requestId === '7E0') return 'Engine computer';
   if (requestId === '7E1') return 'Gearbox computer';
-  return plainModuleRole(identity, hints.make) ?? identity?.name ?? guessRoleFromCodes(hints.codes ?? []) ?? 'Car computer (name not known)';
+  return (
+    plainModuleRole(identity, hints.make) ??
+    roleFromAddress(requestId, hints.make) ??
+    roleFromAbbreviation(identity?.name) ??
+    identity?.name ??
+    guessRoleFromCodes(hints.codes ?? []) ??
+    'Car computer (name not known)'
+  );
 }
 
 /** `moduleName` for a computer that was found, using its own fault codes for the guess. */

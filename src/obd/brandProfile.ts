@@ -21,6 +21,11 @@ export interface BrandProfile {
   /** Makes, as the VIN lookup prints them, lower case. */
   makes: readonly string[];
   roles: readonly RoleRule[];
+  /**
+   * The request address of a computer and what it does, for makes that keep a fixed layout (the VW group's MQB platform).
+   * Used only for a car of this make, because the same address means something else on another make.
+   */
+  addresses?: Readonly<Record<string, { plain: string; source: 'scan' | 'list' }>>;
   /** Request address ranges for the quick scan, [from, to] inclusive. Falls back to the usual ranges. */
   scanRanges?: readonly (readonly [number, number])[];
 }
@@ -58,6 +63,23 @@ export const PROFILES: readonly BrandProfile[] = [
       scan(/^EV_EPH/, 'Parking assistant'),
       scan(/^EV_SMLS/, 'Steering column electronics'),
     ],
+    // Confirmed on a 2014 Skoda Octavia (MQB), and in line with the VW group's usual address layout.
+    addresses: {
+      '710': { plain: 'CAN gateway', source: 'scan' },
+      '712': { plain: 'Power steering', source: 'scan' },
+      '713': { plain: 'Brakes (ABS and stability control)', source: 'scan' },
+      '714': { plain: 'Instrument cluster (dashboard)', source: 'scan' },
+      '715': { plain: 'Airbags (SRS)', source: 'scan' },
+      '70A': { plain: 'Parking assistant', source: 'scan' },
+      '70C': { plain: 'Steering column electronics', source: 'scan' },
+      '70E': { plain: 'Onboard supply and body control', source: 'scan' },
+      '746': { plain: 'Air conditioning and heating', source: 'scan' },
+      '74A': { plain: 'Driver door electronics', source: 'scan' },
+      '74B': { plain: 'Front passenger door electronics', source: 'scan' },
+      '74C': { plain: 'Seat memory', source: 'scan' },
+      '754': { plain: 'Headlight levelling', source: 'scan' },
+      '773': { plain: 'Radio and infotainment', source: 'scan' },
+    },
   },
   // Not filled in yet: no scan or list has given us their names. They get the generic behaviour.
   { id: 'tata', label: 'Tata', makes: ['tata', 'tata motors'], roles: [] },
@@ -105,4 +127,36 @@ export function guessRoleFromCodes(codes: readonly string[]): string | null {
   if (letters.size !== 1) return null;
   const [only] = [...letters];
   return only === 'C' ? 'Chassis computer (guessed from its codes)' : only === 'B' ? 'Body computer (guessed from its codes)' : 'Powertrain computer (guessed from its codes)';
+}
+
+/** What a computer does from its request address, only for a make whose profile has a fixed layout. Null otherwise. */
+export function roleFromAddress(requestId: string, make?: string | null): string | null {
+  const profile = profileFor(make);
+  return profile.addresses?.[requestId.toUpperCase()]?.plain ?? null;
+}
+
+/**
+ * Standard industry abbreviations in the name a computer reports ("BCM", "IPC", "ABS", "SRS"), in plain words. These are the
+ * same on every make, so no make is needed. Matched as whole words of the name, so "ESC" is brakes but "ESCAPE" is not.
+ */
+const ABBREVIATIONS: readonly [readonly string[], string][] = [
+  [['ECM', 'EMS', 'DME', 'DDE'], 'Engine computer'],
+  [['TCM', 'TCU', 'TCM', 'AGS'], 'Gearbox computer'],
+  [['ABS', 'ESC', 'ESP', 'VSA', 'VDC'], 'Brakes (ABS and stability control)'],
+  [['SRS', 'AIRBAG'], 'Airbags (SRS)'],
+  [['EPS', 'PSS'], 'Power steering'],
+  [['BCM'], 'Body control'],
+  [['IPC', 'KOMBI', 'CLUSTER', 'MFD', 'METER'], 'Instrument cluster (dashboard)'],
+  [['HVAC', 'CLIMATRONIC', 'AHLS'], 'Air conditioning and heating'],
+  [['PDC', 'PARKHILFE'], 'Parking assistant'],
+  [['IMMO', 'IMMOBILIZER', 'IMMOBILISER'], 'Immobiliser'],
+  [['HU', 'INFOTAINMENT'], 'Radio and infotainment'],
+  [['GW', 'GATEWAY'], 'CAN gateway'],
+  [['SMK', 'KEYLESS'], 'Smart key'],
+];
+
+export function roleFromAbbreviation(name: string | null | undefined): string | null {
+  if (!name) return null;
+  const words = new Set(name.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean));
+  return ABBREVIATIONS.find(([keys]) => keys.some((k) => words.has(k)))?.[1] ?? null;
 }
